@@ -1,0 +1,133 @@
+# StatemanJS 2
+
+> StatemanJS is a framework-independent state manager for JavaScript and TypeScript. A store copies its input, returns read-only values, and commits each update as a whole. This file is a compact reference for version 2. Version 1 code (`unwrap`, `asyncAction`, `DEBUG`, writing to objects returned by `get`) does not work in version 2.
+
+Package: `@persevie/statemanjs` (ES modules, CommonJS, TypeScript declarations, no dependencies).
+Bindings (optional): `@persevie/statemanjs-react`, `@persevie/statemanjs-vue`, `@persevie/statemanjs-solid`, `@persevie/statemanjs-svelte`.
+Table entry point: `@persevie/statemanjs/table`.
+
+## Rules
+
+1. The only ways to change a store are `set`, `update`, `updateFields` and `address.set`.
+2. Inside `update`, write to the `draft` argument. Never write to a value from `get()` or `live()`, and never to the object that was passed to `createState`.
+3. The `update` callback is synchronous. Never `await` inside it. Do asynchronous work first, then call `update`.
+4. Do not call `set` or `update` of a store inside that store's own `update` callback. Write to the draft.
+5. Do not keep a draft after `update` returns.
+6. State holds data only: primitives, plain objects, arrays, `Map`, `Set`, `Date`, fixed-length `ArrayBuffer` with typed arrays or `DataView`. No functions, promises, class instances, getters or setters.
+7. `get()` is a frozen snapshot and never changes. Use `live()` for a reference that stays current.
+8. A subscriber may call `set` or `update` on its own store. The write is committed at once and its notification follows the current one.
+
+## Core API
+
+```ts
+import { createState, createComputedState } from "@persevie/statemanjs";
+
+const store = createState<T>(initial: T, options?: { batch?: boolean });
+```
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `store.get()` | frozen snapshot of the whole state | same object until the next change; unchanged branches are shared between snapshots |
+| `store.get(...path)` | current value at a path, or `undefined` | `store.get("cart", "total")` |
+| `store.live()` | read-only reference that follows edits | `store.live().rows[0]` keeps pointing at the same row after it moves |
+| `store.copy()` | independent writable deep copy | replaces `unwrap()` from 1.x |
+| `store.set(value)` | `boolean` | replaces the whole state; `false` if nothing changed |
+| `store.update(draft => { ... })` | `boolean` | atomic; if the callback throws, nothing is committed and nobody is notified |
+| `store.at(...path)` | address | `address.set(value)` writes one existing scalar field; `address.subscribe(listener)` watches that position |
+| `store.updateFields(write => { write(address, value) })` | `boolean` | several address writes in one atomic step |
+| `store.sumBy(...path, field)` | computed number | maintained total of a numeric field over an array of records; has `get()` and `subscribe()` |
+| `store.subscribe(callback, options?)` | unsubscribe function | options: `notifyCondition(state)`, `properties: string[]` (dotted paths), `protect: boolean` |
+| `store.createSelector(fn, options?)` | computed state | derived value of this store |
+| `store.unsubscribeAll()` | `void` | removes subscribers that are not protected |
+| `store.getActiveSubscribersCount()` | `number` | |
+
+```ts
+const computed = createComputedState(() => a.get() + b.get(), [a, b], options?);
+// computed.get(), computed.subscribe(), computed.copy(); no set or update.
+// options: batch, defaultComparator: "none" | "ref" | "shallow" | "custom", customComparator
+```
+
+A path segment is a property name or an array index. For a `Map` entry or `Set` membership use `{ key: value }`.
+
+## Patterns
+
+```ts
+// Edit nested data
+store.update((draft) => {
+    draft.user.age += 1;
+    draft.items.push({ id: 3, qty: 1 });
+});
+
+// Asynchronous work
+async function load() {
+    store.update((draft) => { draft.loading = true; });
+    const data = await fetchData();
+    store.update((draft) => {
+        draft.data = data;
+        draft.loading = false;
+    });
+}
+
+// Watch one field
+const stop = store.at("user", "name").subscribe((name) => render(name));
+
+// Derived value
+const total = store.createSelector((state) => state.items.length);
+
+// React
+import { useStatemanjs } from "@persevie/statemanjs-react";
+const value = useStatemanjs(store); // or a selector or computed state
+```
+
+## Errors and what to do
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `Cannot assign to read only property ...` | A write to a snapshot from `get()`, which is frozen | Move the write into `store.update(draft => ...)` |
+| `State is read-only. Use the update draft.` | A write to a reference from `live()` | Move the write into `store.update(draft => ...)` |
+| `Cannot write during an update` | `set`, `update` or `address.set` on a store inside its own `update` or `updateFields` callback | Write to the draft |
+| `The update draft has expired` / `A draft can only be used by its active update` | A draft used after or outside its `update` | Read with `get()` or `live()`; write in a new `update` |
+| `update callbacks must finish synchronously` | The callback returned a promise | Do the asynchronous work outside `update` |
+| `Unsupported state type in privately owned state` | A function, class instance, promise or other resource in the state | Store plain data or an identifier |
+| `Expected data, not a callable state value` | A function passed as state | Store plain data |
+| `Use set to replace primitive state` | `update` on a store that holds a primitive | Call `store.set(value)` |
+| `Use the collection's methods inside update` | A `Map` or `Set` changed in an unsupported way | Use `draft.map.set`, `draft.set.add` and the other collection methods on the draft |
+| `StatemanJS stopped a subscriber write: subscribers made more than 100 writes in a row.` | A subscriber writes on every notification | Add a condition so the subscriber stops writing |
+| `Access is denied. Use 'update' method to do this.` | A table row or column written outside `table.update` | Move the write into `table.update(() => ...)` |
+
+## Tables
+
+```ts
+import { createTable } from "@persevie/statemanjs/table";
+
+const table = createTable(["id", "status"], rows); // or createTable({ id: [...], status: [...] })
+```
+
+For large data with fixed fields and a fixed number of rows. Values must be scalars. Rows cannot be added or removed.
+
+| Method | Notes |
+| --- | --- |
+| `table.at(index)` | live row; assign its fields only inside `table.update` |
+| `table.column(field)` | view with `at(i)`, `set(i, value)` (inside `update`), `sum()`, `toArray()`, `length` |
+| `table.update(table => { ... })` | applies cell edits and order changes; atomic |
+| `table.rotate(distance)`, `table.reorder(positions)` | change row order; inside `update` |
+| `table.every(fields, predicate)` | scan selected fields of every row |
+| `table.snapshot(index)` | frozen copy of one row |
+| `table.subscribe(listener)`, `table.subscribeCell(index, field, listener)` | return an unsubscribe function |
+
+## Differences from version 1
+
+| 1.x | 2 |
+| --- | --- |
+| Writing to an object returned by `get()` or passed to `createState` | Write through `update(draft => ...)` |
+| `store.unwrap()` | `store.copy()` |
+| `store.asyncAction(fn)` | A plain async function that calls `set` or `update` |
+| `store.DEBUG`, `transactionsLen` | Removed |
+| Comparator options on `createState`, `set`, `update` | Removed (kept on computed states) |
+| A reference from `get()` that stays current | `store.live()` |
+
+## More
+
+- README: https://github.com/persevie/statemanjs#readme
+- Migration guide: https://github.com/persevie/statemanjs/blob/main/MIGRATION.md
+- Table guide: https://github.com/persevie/statemanjs#tables

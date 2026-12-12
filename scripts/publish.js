@@ -1,66 +1,49 @@
-const { execSync } = require("child_process");
-const fs = require("fs");
-const getModuleNames = require("./getModuleNames.js");
-const directoryExists = require("./directoryExists.js");
+const fs = require("node:fs");
+const path = require("node:path");
+const { createHash } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
+const getModuleNames = require("./getModuleNames");
 
-const providedModuleName = process.argv[2];
-
-if (!providedModuleName) {
-    console.error("No module name provided");
-    process.exit(1);
-}
-
-const releaseType = process.argv[3];
-
-if (!releaseType || !["major", "minor", "patch"].includes(releaseType)) {
-    console.error("Please provide a valid release type: major, minor, patch");
-    process.exit(1);
-}
-
-function publish(moduleName) {
-    console.log(`Set new version to ${moduleName}...`);
-    execSync(`npm --prefix src/${moduleName} version ${releaseType}`, {
-        stdio: "inherit",
-    });
-
-    console.log(`Copying package.json of ${moduleName} module...`);
-    fs.copyFileSync(
-        `src/${moduleName}/package.json`,
-        `packages/${moduleName}/package.json`,
+async function publish() {
+    const [moduleName, mode, ...extra] = process.argv.slice(2);
+    if (
+        !(await getModuleNames()).includes(moduleName) ||
+        extra.length ||
+        !["--dry-run", "--publish"].includes(mode)
+    ) {
+        throw new Error(
+            "Specify a package and either --dry-run or --publish after preparing the release.",
+        );
+    }
+    const root = path.resolve(__dirname, "..");
+    const release = require(
+        path.join(root, "src/statemanjs/package.json"),
+    ).version;
+    const pkg = require(path.join(root, "src", moduleName, "package.json"));
+    const directory = path.join(root, "packages", "release-" + release);
+    const filename =
+        pkg.name.slice(1).replace("/", "-") + "-" + pkg.version + ".tgz";
+    const archive = path.join(directory, filename);
+    const hashes = JSON.parse(
+        fs.readFileSync(path.join(directory, "sha256.json")),
     );
-
-    console.log(`Publishing ${moduleName}...`);
-    execSync(`cd ./packages/${moduleName} && npm publish`, {
-        stdio: "inherit",
-    })
-
-    console.log(`Removing build ${moduleName}...`);
-    execSync(`rm -rf ./packages/${moduleName}`, {
-        stdio: "inherit",
-    })
+    const digest = createHash("sha256")
+        .update(fs.readFileSync(archive))
+        .digest("hex");
+    if (digest !== hashes[filename])
+        throw new Error("Archive checksum mismatch: " + filename);
+    const args = [
+        "publish",
+        archive,
+        "--access",
+        "public",
+        "--registry=https://registry.npmjs.org",
+    ];
+    if (mode === "--dry-run") args.push("--dry-run");
+    execFileSync("npm", args, { stdio: "inherit" });
 }
 
-getModuleNames()
-    .then((existedModuleNames) => {
-        if (existedModuleNames.includes(providedModuleName)) {
-            const dir = `packages/${providedModuleName}`;
-
-            if (!directoryExists(dir)) {
-                console.error(
-                    `Directory "${dir}" doesn't exists. Please run "npm run build:${providedModuleName}" first`,
-                );
-                process.exit(1);
-            }
-
-            publish(providedModuleName);
-        } else {
-            console.error(
-                `Invalid module name provided - ${providedModuleName}`,
-            );
-            process.exit(1);
-        }
-    })
-    .catch((err) => {
-        console.error(err);
-        process.exit(1);
-    });
+publish().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+});

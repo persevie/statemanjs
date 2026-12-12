@@ -1,29 +1,41 @@
 {
-  "name": "@persevie/statemanjs-react",
-  "version": "1.2.6",
-  "description": "The best way to interact with the state of your react application",
-  "main": "statemanjs-react.js",
-  "module": "statemanjs-react.mjs",
-  "typings": "statemanjs-react.d.ts",
-  "license": "MIT",
-  "repository": "https://github.com/persevie/statemanjs",
-  "bugs": "https://github.com/persevie/statemanjs/issues",
-  "publishConfig": {
-    "access": "public"
-  },
-  "files": [
-    "statemanjs-react.js",
-    "statemanjs-react.mjs",
-    "statemanjs-react.d.ts",
-    "statemanjs-react.js.map",
-    "statemanjs-react.mjs.map"
-  ],
-  "keywords": [
-    "data",
-    "state management",
-    "state manager",
-    "state",
-    "store"
-  ],
-  "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)"
+    "name": "@persevie/statemanjs-react",
+    "version": "2.0.0",
+    "description": "React hook for StatemanJS, a state manager that protects your data",
+    "main": "statemanjs-react.js",
+    "module": "statemanjs-react.mjs",
+    "typings": "statemanjs-react.d.ts",
+    "license": "MIT",
+    "repository": "https://github.com/persevie/statemanjs",
+    "bugs": "https://github.com/persevie/statemanjs/issues",
+    "publishConfig": {
+        "access": "public"
+    },
+    "files": [
+        "statemanjs-react.js",
+        "statemanjs-react.mjs",
+        "statemanjs-react.d.ts",
+        "statemanjs-react.js.map",
+        "statemanjs-react.mjs.map"
+    ],
+    "keywords": [
+        "data",
+        "state management",
+        "state manager",
+        "state",
+        "store"
+    ],
+    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)",
+    "exports": {
+        ".": {
+            "types": "./statemanjs-react.d.ts",
+            "import": "./statemanjs-react.mjs",
+            "require": "./statemanjs-react.js"
+        },
+        "./*": "./*"
+    },
+    "peerDependencies": {
+        "@persevie/statemanjs": "^2.0.0",
+        "react": "^18.0.0 || ^19.0.0"
+    }
 }

@@ -1,0 +1,40 @@
+{
+    "name": "@persevie/statemanjs-svelte",
+    "version": "2.0.0",
+    "description": "Svelte store for StatemanJS, a state manager that protects your data",
+    "main": "statemanjs-svelte.js",
+    "module": "statemanjs-svelte.mjs",
+    "typings": "statemanjs-svelte.d.ts",
+    "license": "MIT",
+    "repository": "https://github.com/persevie/statemanjs",
+    "bugs": "https://github.com/persevie/statemanjs/issues",
+    "publishConfig": {
+        "access": "public"
+    },
+    "files": [
+        "statemanjs-svelte.js",
+        "statemanjs-svelte.mjs",
+        "statemanjs-svelte.d.ts",
+        "statemanjs-svelte.js.map",
+        "statemanjs-svelte.mjs.map"
+    ],
+    "keywords": [
+        "javascript",
+        "state management",
+        "state manager",
+        "state",
+        "svelte"
+    ],
+    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)",
+    "exports": {
+        ".": {
+            "types": "./statemanjs-svelte.d.ts",
+            "import": "./statemanjs-svelte.mjs",
+            "require": "./statemanjs-svelte.js"
+        },
+        "./*": "./*"
+    },
+    "peerDependencies": {
+        "@persevie/statemanjs": "^2.0.0"
+    }
+}

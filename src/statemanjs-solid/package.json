@@ -1,7 +1,7 @@
 {
     "name": "@persevie/statemanjs-solid",
-    "version": "1.2.2",
-    "description": "Solidjs wrap over proper state manager for JavaScript",
+    "version": "2.0.0",
+    "description": "Solid accessor for StatemanJS, a state manager that protects your data",
     "main": "statemanjs-solid.js",
     "module": "statemanjs-solid.mjs",
     "typings": "statemanjs-solid.d.ts",
@@ -25,5 +25,17 @@
         "state",
         "solidjs"
     ],
-    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)"
+    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)",
+    "exports": {
+        ".": {
+            "types": "./statemanjs-solid.d.ts",
+            "import": "./statemanjs-solid.mjs",
+            "require": "./statemanjs-solid.js"
+        },
+        "./*": "./*"
+    },
+    "peerDependencies": {
+        "@persevie/statemanjs": "^2.0.0",
+        "solid-js": "^1.9.20"
+    }
 }

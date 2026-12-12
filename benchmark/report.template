@@ -1,0 +1,1436 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>StatemanJS · Benchmark</title>
+        <style>
+            :root {
+                color-scheme: light;
+                --ink: #17231e;
+                --muted: #52645a;
+                --line: #d6dfd8;
+                --accent: #137449;
+                --tint: #e7f2eb;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: #fafbf8;
+                color: var(--ink);
+                font:
+                    15px/1.48 Inter,
+                    system-ui,
+                    sans-serif;
+                font-variant-numeric: tabular-nums;
+            }
+            main {
+                max-width: 1120px;
+                margin: auto;
+                padding: clamp(20px, 5vw, 68px) clamp(16px, 4vw, 48px);
+            }
+            header {
+                display: flex;
+                align-items: baseline;
+                gap: 12px;
+                flex-wrap: wrap;
+            }
+            h1,
+            h2,
+            h3,
+            p {
+                margin: 0;
+            }
+            h1 {
+                font-size: clamp(32px, 5vw, 54px);
+                line-height: 1.13;
+                letter-spacing: -0.05em;
+                font-weight: 650;
+            }
+            h2 {
+                font-size: clamp(21px, 3vw, 30px);
+                letter-spacing: -0.035em;
+                margin: 28px 0 6px;
+            }
+            h3 {
+                font-size: 18px;
+                margin: 22px 0 8px;
+            }
+            .subtle,
+            small,
+            label {
+                color: var(--muted);
+            }
+            nav {
+                display: flex;
+                gap: 8px 22px;
+                flex-wrap: wrap;
+                margin: 25px 0;
+                border-bottom: 1px solid var(--line);
+            }
+            button,
+            select {
+                font: inherit;
+                color: inherit;
+            }
+            nav button {
+                cursor: pointer;
+                background: none;
+                border: 0;
+                border-bottom: 2px solid transparent;
+                padding: 8px 0;
+            }
+            nav button[aria-pressed="true"] {
+                color: var(--accent);
+                border-color: var(--accent);
+                font-weight: 650;
+            }
+            .controls {
+                display: flex;
+                align-items: end;
+                gap: 14px;
+                flex-wrap: wrap;
+                margin: 18px 0;
+            }
+            label {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 4px;
+                font-size: 13px;
+                font-weight: 550;
+                min-width: 0;
+            }
+            select {
+                max-width: 100%;
+                border: 1px solid #aebdb3;
+                border-radius: 4px;
+                background: white;
+                padding: 7px 22px 7px 9px;
+                font-size: 14px;
+            }
+            :focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 3px;
+            }
+            .scroll {
+                overflow-x: auto;
+                margin: 12px 0 8px;
+            }
+            table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 14px;
+            }
+            th,
+            td {
+                text-align: left;
+                padding: 9px 8px;
+                border-bottom: 1px solid var(--line);
+                vertical-align: middle;
+            }
+            thead th {
+                color: var(--muted);
+                font-size: 12px;
+                font-weight: 600;
+                white-space: nowrap;
+            }
+            tbody th {
+                font-weight: 550;
+            }
+            th:first-child,
+            td:first-child {
+                padding-left: 0;
+            }
+            .num {
+                text-align: right;
+                white-space: nowrap;
+            }
+            .track {
+                height: 16px;
+                position: relative;
+                min-width: 100px;
+                border-left: 1px solid #b5c3ba;
+                background: linear-gradient(
+                    to right,
+                    #e3e9e3 1px,
+                    transparent 1px
+                );
+                background-size: 25% 100%;
+            }
+            .bar,
+            .range,
+            .dot {
+                position: absolute;
+                background: var(--accent);
+            }
+            .bar {
+                top: 5px;
+                height: 7px;
+                background: #a5c5b0;
+            }
+            .range {
+                top: 8px;
+                height: 1px;
+            }
+            .dot {
+                top: 5px;
+                height: 7px;
+                width: 7px;
+                border-radius: 50%;
+                transform: translateX(-50%);
+            }
+            .plot {
+                width: 35%;
+                padding-right: 16px;
+            }
+            .note {
+                font-size: 13px;
+                color: var(--muted);
+                margin: 7px 0 16px;
+            }
+            details {
+                margin-top: 16px;
+            }
+            summary {
+                cursor: pointer;
+                color: var(--accent);
+                width: fit-content;
+            }
+            [hidden] {
+                display: none !important;
+            }
+            #summary {
+                margin-top: 18px;
+            }
+            #summary h2 {
+                margin-top: 34px;
+            }
+            .lead {
+                max-width: 780px;
+                margin: 6px 0 4px;
+            }
+            .rules {
+                font-size: 13px;
+                color: var(--muted);
+                margin: 6px 0 0;
+                padding-left: 20px;
+                max-width: 900px;
+            }
+            .rules li {
+                margin: 3px 0;
+            }
+            #guaranteeMatrix td {
+                min-width: 96px;
+                vertical-align: top;
+            }
+            #guaranteeMatrix thead th {
+                white-space: normal;
+                vertical-align: bottom;
+            }
+            td[data-pass="yes"] {
+                color: var(--accent);
+                font-weight: 600;
+            }
+            td[data-pass="partial"] {
+                color: #8a5a00;
+            }
+            td[data-pass="no"] {
+                color: #9b2c2c;
+            }
+            tr.subject th,
+            tr.subject td {
+                background: var(--tint);
+            }
+            @media (max-width: 600px) {
+                main {
+                    padding-top: 25px;
+                }
+                nav {
+                    gap: 14px;
+                }
+                .controls {
+                    gap: 9px;
+                }
+                table {
+                    font-size: 13px;
+                }
+                .plot {
+                    min-width: 120px;
+                }
+                .controls label {
+                    max-width: 100%;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <header>
+                <h1>StatemanJS</h1>
+                <span class="subtle">Benchmark</span>
+            </header>
+            <p class="subtle" id="environment"></p>
+            <section id="summary">
+                <h2>Guarantees</h2>
+                <p class="lead">
+                    What each library did when the benchmark tried to break its
+                    state. Every cell is computed from capabilities.json (three
+                    application cases, seven trials per library) and
+                    contracts.json (one probe per library). Where the two
+                    disagree, the cell shows both.
+                </p>
+                <div id="guaranteeMatrix" class="scroll"></div>
+                <ol id="guaranteeRules" class="rules"></ol>
+                <p id="speedMissing" class="note" hidden></p>
+                <div id="speed">
+                    <h2>Among libraries with the same guarantees</h2>
+                    <p id="peerNote" class="lead"></p>
+                    <div id="peerTable" class="scroll"></div>
+                    <h3 id="peerLossTitle"></h3>
+                    <div id="peerLosses" class="scroll"></div>
+                    <div class="controls">
+                        <label
+                            >Engine for the sections below<select
+                                id="summaryEngine"
+                            >
+                                <option>Node</option>
+                                <option>Chrome</option>
+                            </select></label
+                        >
+                    </div>
+                    <h2>Cost of protection</h2>
+                    <p id="costNote" class="lead"></p>
+                    <div id="costGroups" class="scroll"></div>
+                    <div id="costProfiles"></div>
+                    <h2>Where the others collapse</h2>
+                    <p id="collapseNote" class="lead"></p>
+                    <h3 id="collapseTypicalTitle"></h3>
+                    <div id="collapseTypical" class="scroll"></div>
+                    <h3 id="collapseSomeTitle"></h3>
+                    <div id="collapseSome" class="scroll"></div>
+                    <h2>Sum over profiles and places</h2>
+                    <p id="sumNote" class="lead"></p>
+                    <div id="sumTable" class="scroll"></div>
+                </div>
+            </section>
+            <nav aria-label="Report section">
+                <button
+                    hidden
+                    type="button"
+                    data-panel="cases"
+                    aria-pressed="false"
+                >
+                    Application guarantees
+                </button>
+                <button
+                    hidden
+                    type="button"
+                    data-panel="api"
+                    aria-pressed="false"
+                >
+                    API operations
+                </button>
+                <button type="button" data-panel="timing" aria-pressed="true">
+                    Time and memory
+                </button>
+                <button
+                    type="button"
+                    data-panel="contracts"
+                    aria-pressed="false"
+                >
+                    Protection and types
+                </button>
+                <button type="button" data-panel="stress" aria-pressed="false">
+                    Large array
+                </button>
+            </nav>
+            <section id="cases" hidden>
+                <h2>Edit, publish and observe</h2>
+                <p>
+                    128 publications per round, seven rounds in Node. In the
+                    transfer, the subscriber must see both new balances. In the
+                    form, one field changes on every edit and the observed field
+                    on every fourth edit. In the form remount, the subscription
+                    reconnects every 16 edits and a version is kept for the
+                    final check.
+                </p>
+                <div class="controls">
+                    <label>Scenario<select id="caseId"></select></label>
+                </div>
+                <div id="caseResults" class="scroll"></div>
+                <h3>Notification delivery</h3>
+                <div id="caseTrace" class="scroll"></div>
+                <p class="note">
+                    ¹ Whether the store kept its value after an attempt to write
+                    to the input object or to a read object. The time includes
+                    the edit, delivery and read. Tables show the median and the
+                    time range; error columns show the maximum per round.
+                    External-write and cancellation probes run separately.
+                    StatemanJS and Valtio use a snapshot for public reads. Redux
+                    Toolkit uses its built-in listener middleware. The Valtio
+                    subscription is synchronous.
+                </p>
+            </section>
+            <section id="api" hidden>
+                <h2>StatemanJS operations</h2>
+                <p>
+                    Time of a batch of 128 calls in Node, seven rounds. For a
+                    short read, compare a field by path with a saved live
+                    reference. For a full scan, compare a snapshot, a live
+                    reference and a field total.
+                </p>
+                <div class="controls">
+                    <label
+                        >Find operation<input
+                            type="search"
+                            id="apiFilter"
+                            placeholder="For example, sumBy"
+                    /></label>
+                </div>
+                <div class="scroll" id="apiResults"></div>
+            </section>
+            <section id="timing">
+                <details id="overall">
+                    <summary>Overall score in the selected engine</summary>
+                    <label
+                        >Comparison method<select id="overallMode">
+                            <option value="version">Diagnostic · get() only</option>
+                            <option value="live">Diagnostic · live() only</option>
+                        </select></label
+                    >
+                    <p id="overallNote"></p>
+                    <div class="scroll" id="overallTable"></div>
+                    <div id="methodList" class="scroll"></div>
+                    <details>
+                        <summary>Included profiles</summary>
+                        <p id="included"></p>
+                    </details>
+                </details>
+                <div class="controls">
+                    <label
+                        >Engine<select id="engine">
+                            <option>Node</option>
+                            <option>Chrome</option>
+                        </select></label
+                    >
+                    <label>Scenario<select id="scenario"></select></label>
+                    <label>Size and read cadence<select id="profile"></select></label>
+                    <label>Metric<select id="metric"></select></label>
+                </div>
+                <h2 id="measureTitle"></h2>
+                <p id="method" class="subtle"></p>
+                <div id="comparison" class="scroll"></div>
+                <p class="note" id="scale"></p>
+                <details>
+                    <summary>Values by round</summary>
+                    <div id="rounds" class="scroll"></div>
+                </details>
+                <div id="skips"></div>
+            </section>
+            <section id="contracts" hidden>
+                <h2>Behavior under changes</h2>
+                <p class="note">
+                    The field starts at 1. Outside code tries to write 2, the
+                    store publishes 3, and then a write of 4 is attempted
+                    through a read. Float64Array is checked by replacing 2 with
+                    7. A dash means nothing was observed.
+                </p>
+                <div class="scroll" id="guarantees"></div>
+                <h2>Type storage</h2>
+                <p>
+                    Checks creation, replacement and reading of the expected
+                    value. Successful storage alone does not prove isolation
+                    from outside changes.
+                </p>
+                <div class="scroll" id="typeSummary"></div>
+                <div class="controls">
+                    <label
+                        >Operation<select id="operation">
+                            <option value="create">Create</option>
+                            <option value="replace">Replace</option>
+                        </select></label
+                    >
+                </div>
+                <div class="scroll" id="types"></div>
+            </section>
+            <section id="stress" hidden>
+                <h2>StatemanJS large array</h2>
+                <div id="stressResult"></div>
+            </section>
+            <details>
+                <summary>Library versions</summary>
+                <div id="versions" class="scroll"></div>
+            </details>
+        </main>
+        <script type="application/json" id="data">
+            <!-- BENCHMARK_DATA -->
+        </script>
+        <script>
+            "use strict";
+            const data = JSON.parse(
+                document.getElementById("data").textContent,
+            );
+            const el = (id) => document.getElementById(id);
+            const fmt = new Intl.NumberFormat("en-US", {
+                maximumFractionDigits: 3,
+            });
+            const num = (value) => fmt.format(value);
+            function node(tag, text) {
+                const item = document.createElement(tag);
+                if (text !== undefined) item.textContent = text;
+                return item;
+            }
+            function setOptions(select, pairs) {
+                const previous = select.value;
+                select.replaceChildren(
+                    ...pairs.map(([v, t]) => new Option(t, v)),
+                );
+                if (pairs.some(([v]) => v === previous))
+                    select.value = previous;
+            }
+            function table(container, headers, rows, numericFrom = Infinity) {
+                const t = node("table"),
+                    head = t.createTHead().insertRow(),
+                    body = t.createTBody();
+                for (const [i, title] of headers.entries()) {
+                    const cell = node("th", title);
+                    cell.scope = "col";
+                    if (i >= numericFrom) cell.className = "num";
+                    head.append(cell);
+                }
+                for (const row of rows) {
+                    const tr = body.insertRow();
+                    row.forEach((value, i) => {
+                        const cell = node(i === 0 ? "th" : "td");
+                        if (i === 0) cell.scope = "row";
+                        if (i >= numericFrom) cell.className = "num";
+                        if (value instanceof HTMLElement) {
+                            cell.append(value);
+                            if (value.className === "track")
+                                cell.className = "plot";
+                        } else cell.textContent = value;
+                        tr.append(cell);
+                    });
+                }
+                container.replaceChildren(t);
+            }
+            function median(values) {
+                const s = values.toSorted((a, b) => a - b),
+                    mid = Math.floor(s.length / 2);
+                return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+            }
+            const metrics = {
+                total: ["Full cycle", "ms"],
+                publishAndNotify: ["Cycle without read", "ms"],
+                read: ["Read", "ms"],
+                setup: ["Setup", "ms"],
+                subscribe: ["Subscription", "ms"],
+                retained: ["Retained heap change", "KiB"],
+                checked: ["Checked reads", "count"],
+                delivered: ["Delivered notifications", "count"],
+            };
+            const frameKeys = ["total", "publishAndNotify", "read"];
+            function sampleValue(s, key) {
+                if (frameKeys.includes(key))
+                    return s.frames.reduce((acc, f) => acc + f[key], 0);
+                return key === "retained" ? s.retained / 1024 : s[key];
+            }
+            function keys() {
+                return el("engine").value === "Node"
+                    ? Object.keys(data.node.scenarios)
+                    : Object.keys(data.chrome.blocks[0]);
+            }
+            const scenarios = new Map(
+                Object.entries(data.node.scenarios).map(([k, v]) => [
+                    k.split("/")[0],
+                    v,
+                ]),
+            );
+            const methodNames = {
+                atoms: "atom per row",
+                replace: "replacement",
+                slice: "slice + index",
+                ref: "ref + replacement",
+                path: "update + get(path)",
+                addressPath: "at.set + get(path)",
+                version: "snapshot",
+            };
+            function methodTitle(lane, key) {
+                const [library, mode] = lane.split("/");
+                if (library === "StatemanJS" && mode === "version")
+                    return "update + get()";
+                if (mode === "address") {
+                    const id = key.split("/")[0];
+                    if (id === "uploadScan") return "at.set + sumBy";
+                    if (id === "document") return "updateFields + get(path)";
+                    return ["catalog", "cart", "settings"].includes(id)
+                        ? "at.set + get()"
+                        : "at.set + get(path)";
+                }
+                if (mode === "live")
+                    return library === "StatemanJS"
+                        ? "live()"
+                        : library === "Valtio"
+                          ? "proxy"
+                          : "default";
+                return methodNames[mode] ?? mode;
+            }
+            if (data.ranking) {
+                const select = el("overallMode");
+                select.prepend(
+                    new Option("Calibration winner per profile", "all"),
+                    new Option("Previous profile scope", "previousScope"),
+                    new Option("Including setup", "withSetup"),
+                );
+                select.value = "all";
+            }
+            function renderOverall() {
+                const mode = el("overallMode").value;
+                const ranking = data.ranking?.[el("engine").value];
+                el("methodList").replaceChildren();
+                if (
+                    ranking &&
+                    ["all", "previousScope", "withSetup"].includes(mode)
+                ) {
+                    const profiles =
+                        mode === "previousScope"
+                            ? ranking.common
+                            : Object.keys(ranking.profiles);
+                    el("overallNote").textContent =
+                        profiles.length +
+                        " profiles. The first three rounds pick the method by cycle time without setup. The next three determine the result. The sum reflects how long the tasks take. The geometric index weights every profile equally. TanStack = 1. Lower is faster.";
+                    el("included").textContent = profiles.join(", ");
+                    table(
+                        el("overallTable"),
+                        ["Library", "Sum, ms", "Index"],
+                        ranking[mode].map((row) => [
+                            row.library,
+                            num(row.ms),
+                            row.index === null ? "—" : num(row.index),
+                        ]),
+                        1,
+                    );
+                    const key = el("profile").value;
+                    if (profiles.includes(key))
+                        table(
+                            el("methodList"),
+                            ["In the selected profile", "Method", "Calibration, ms", "Score, ms"],
+                            libs.map((lib) => {
+                                const record = ranking.profiles[key][lib];
+                                return [
+                                    lib,
+                                    methodTitle(record.lane, key),
+                                    num(record.calibration),
+                                    num(
+                                        mode === "withSetup"
+                                            ? record.withSetup
+                                            : record.ms,
+                                    ),
+                                ];
+                            }),
+                            2,
+                        );
+                    return;
+                }
+                const measured = Object.fromEntries(
+                    libs.map((lib) => [lib, []]),
+                );
+                const included = [];
+                for (const key of keys()) {
+                    const rounds =
+                        el("engine").value === "Node"
+                            ? data.node.scenarios[key].samples
+                            : data.chrome.blocks.map((b) => b[key]);
+                    const lanes = libs.map(
+                        (lib) =>
+                            lib + "/" + (lib === "StatemanJS" ? mode : "live"),
+                    );
+                    if (
+                        !rounds.every((r) =>
+                            lanes.every((l) => r[l]?.frames?.length),
+                        )
+                    )
+                        continue;
+                    included.push(key);
+                    libs.forEach((lib, i) =>
+                        measured[lib].push(
+                            median(
+                                (ranking ? rounds.slice(3) : rounds).map((r) =>
+                                    sampleValue(r[lanes[i]], "total"),
+                                ),
+                            ),
+                        ),
+                    );
+                }
+                el("overallNote").textContent =
+                    "Common profiles: " +
+                    included.length +
+                    " of " +
+                    keys().length +
+                    ". The sum reflects the cost of each cycle; the index gives every profile equal weight. TanStack = 1. Other libraries use their default read. Guarantees are shown separately." +
+                    (ranking ? " Only the three holdout rounds are used." : "");
+                el("included").textContent = included.join(", ");
+                const rows = included.length
+                    ? libs
+                          .map((lib) => {
+                              const values = measured[lib],
+                                  sum = values.reduce((a, b) => a + b, 0);
+                              const valid = values.every(
+                                  (v, i) => v > 0 && measured.TanStack[i] > 0,
+                              );
+                              const index = valid
+                                  ? num(
+                                        Math.exp(
+                                            values.reduce(
+                                                (acc, v, i) =>
+                                                    acc +
+                                                    Math.log(
+                                                        v /
+                                                            measured.TanStack[
+                                                                i
+                                                            ],
+                                                    ),
+                                                0,
+                                            ) / values.length,
+                                        ),
+                                    )
+                                  : "—";
+                              return [lib, sum, index];
+                          })
+                          .sort((a, b) => a[1] - b[1])
+                          .map(([lib, sum, index]) => [lib, num(sum), index])
+                    : [];
+                table(
+                    el("overallTable"),
+                    ["Library", "Sum, ms", "Relative index"],
+                    rows,
+                    1,
+                );
+            }
+            function scenarioOptions() {
+                const ids = [...new Set(keys().map((k) => k.split("/")[0]))];
+                setOptions(
+                    el("scenario"),
+                    ids.map((k) => [k, scenarios.get(k)?.label ?? k]),
+                );
+                setOptions(
+                    el("metric"),
+                    Object.entries(metrics)
+                        .filter(
+                            ([k]) =>
+                                k !== "retained" ||
+                                el("engine").value === "Node",
+                        )
+                        .map(([k, [v]]) => [k, v]),
+                );
+                profileOptions();
+            }
+            function profileOptions() {
+                setOptions(
+                    el("profile"),
+                    keys()
+                        .filter((k) => k.split("/")[0] === el("scenario").value)
+                        .map((k) => {
+                            const [, size, cadence] = k.split("/");
+                            return [
+                                k,
+                                num(+size) +
+                                    " · " +
+                                    (cadence === "1"
+                                        ? "after every edit"
+                                        : "every " + cadence + " edits"),
+                            ];
+                        }),
+                );
+                renderTiming();
+            }
+            function plot(values, med, lo, hi) {
+                const track = node("div");
+                track.className = "track";
+                track.setAttribute("aria-hidden", "true");
+                const position = (v) => (100 * (v - lo)) / (hi - lo || 1);
+                function mark(cls, start, end) {
+                    const item = node("span");
+                    item.className = cls;
+                    item.style.left = position(start) + "%";
+                    if (end !== undefined)
+                        item.style.width =
+                            position(end) - position(start) + "%";
+                    track.append(item);
+                }
+                mark("bar", Math.min(0, med), Math.max(0, med));
+                mark("range", Math.min(...values), Math.max(...values));
+                for (const value of values) mark("dot", value);
+                return track;
+            }
+            function renderTiming() {
+                renderOverall();
+                const key = el("profile").value,
+                    metric = el("metric").value,
+                    unit = metrics[metric][1];
+                const samples =
+                    el("engine").value === "Node"
+                        ? data.node.scenarios[key].samples
+                        : data.chrome.blocks.map((b) => b[key]);
+                const rows = [],
+                    missing = [];
+                let frames;
+                for (const lane of Object.keys(samples[0])) {
+                    const [library, mode] = lane.split("/");
+                    const title = library + " · " + methodTitle(lane, key);
+                    const values = [];
+                    for (const sample of samples) {
+                        const s = sample[lane];
+                        if (s.skip) {
+                            missing.push(title + " — " + s.skip);
+                            break;
+                        }
+                        frames = s.frames.length;
+                        values.push(sampleValue(s, metric));
+                    }
+                    if (values.length === samples.length)
+                        rows.push({ title, values, med: median(values) });
+                }
+                rows.sort(
+                    (a, b) => a.med - b.med || a.title.localeCompare(b.title),
+                );
+                const values = rows.flatMap((r) => r.values),
+                    lo = Math.min(0, ...values),
+                    hi = Math.max(0, ...values);
+                el("measureTitle").textContent = metrics[metric][0];
+                el("method").textContent =
+                    "Rounds: " +
+                    samples.length +
+                    "." +
+                    (frameKeys.includes(metric)
+                        ? " Each round measures " +
+                          num(
+                              frames *
+                                  scenarios.get(el("scenario").value).count,
+                          ) +
+                          " edits. Total time is shown."
+                        : "");
+                table(
+                    el("comparison"),
+                    [
+                        "Library and mode",
+                        "Rounds",
+                        "Median, " + unit,
+                        "Min",
+                        "Max",
+                    ],
+                    rows.map((r) => [
+                        r.title,
+                        plot(r.values, r.med, lo, hi),
+                        num(r.med),
+                        num(Math.min(...r.values)),
+                        num(Math.max(...r.values)),
+                    ]),
+                    2,
+                );
+                el("scale").textContent =
+                    "Scale from " +
+                    num(lo) +
+                    " to " +
+                    num(hi) +
+                    " " +
+                    unit +
+                    ". The bar shows the median; dots show individual rounds.";
+                table(
+                    el("rounds"),
+                    [
+                        "Library and mode",
+                        ...samples.map((_, i) => String(i + 1)),
+                    ],
+                    rows.map((r) => [r.title, ...r.values.map(num)]),
+                    1,
+                );
+                el("skips").replaceChildren();
+                if (missing.length) {
+                    el("skips").append(node("h3", "Skipped"));
+                    for (const msg of new Set(missing))
+                        el("skips").append(node("p", msg));
+                }
+            }
+            const libs = Object.keys(data.contracts.versions);
+            const summary = data.summary;
+            const ratio = new Intl.NumberFormat("en-US", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+            });
+            const times = (value) => ratio.format(value) + "×";
+            const ms2 = (value) => ratio.format(value);
+            const placeName = (i) =>
+                i + 1 + (["st", "nd", "rd"][i] ?? "th");
+            function markSubject(container) {
+                for (const row of container.querySelectorAll("tbody tr"))
+                    if (row.cells[0].textContent === summary.subject)
+                        row.className = "subject";
+            }
+            const superscript = ["¹", "²", "³", "⁴", "⁵", "⁶", "⁷"];
+            function renderGuarantees() {
+                const columns = summary.columns;
+                table(
+                    el("guaranteeMatrix"),
+                    [
+                        "Library",
+                        ...columns.map((c, i) => c.title + " " + superscript[i]),
+                    ],
+                    summary.libraries.map((lib) => [
+                        lib,
+                        ...columns.map(
+                            (c) => summary.guarantees[lib][c.id].text,
+                        ),
+                    ]),
+                );
+                for (const row of el("guaranteeMatrix").querySelectorAll(
+                    "tbody tr",
+                ))
+                    columns.forEach((c, i) => {
+                        const pass =
+                            summary.guarantees[row.cells[0].textContent][c.id]
+                                .pass;
+                        if (pass) row.cells[i + 1].dataset.pass = pass;
+                    });
+                markSubject(el("guaranteeMatrix"));
+                el("guaranteeRules").replaceChildren(
+                    ...columns.map((c) => node("li", c.title + ". " + c.rule)),
+                );
+            }
+            function renderPeers() {
+                const engines = Object.keys(summary.engines);
+                const peer = summary.peers.join(", ");
+                el("peerNote").textContent =
+                    "Libraries that pass the first four guarantees: " +
+                    [summary.subject, ...summary.peers].join(", ") +
+                    ". Each profile's time is its holdout score from ranking.json (the median cycle of rounds 4–6 with the method chosen in rounds 1–3). Ratio = " +
+                    peer +
+                    " time / " +
+                    summary.subject +
+                    " time; above 1 means " +
+                    summary.subject +
+                    " is faster.";
+                table(
+                    el("peerTable"),
+                    [
+                        "Engine",
+                        "Library",
+                        "Profiles",
+                        summary.subject + " faster",
+                        "Other faster",
+                        "Median ratio",
+                        "Lowest ratio",
+                        "Highest ratio",
+                    ],
+                    engines.flatMap((engine) =>
+                        summary.engines[engine].peers.map((p) => [
+                            engine,
+                            p.library,
+                            String(p.profiles),
+                            String(p.subjectFaster),
+                            String(p.peerFaster),
+                            times(p.medianRatio),
+                            times(p.minRatio),
+                            times(p.maxRatio),
+                        ]),
+                    ),
+                    2,
+                );
+                el("peerLossTitle").textContent =
+                    "Profiles where " + peer + " is faster";
+                const losses = new Map();
+                for (const engine of engines)
+                    for (const p of summary.engines[engine].peers)
+                        for (const r of p.peerFasterProfiles)
+                            losses.set(p.library + " " + r.key, {
+                                library: p.library,
+                                key: r.key,
+                            });
+                table(
+                    el("peerLosses"),
+                    [
+                        "Profile",
+                        "Library",
+                        "Faster in",
+                        ...engines.flatMap((e) => [
+                            e + ": " + summary.subject + ", ms",
+                            e + ": other, ms",
+                            e + ": ratio",
+                        ]),
+                    ],
+                    [...losses.values()].map(({ library, key }) => [
+                        key,
+                        library,
+                        engines
+                            .filter((engine) =>
+                                summary.engines[engine].peers
+                                    .find((p) => p.library === library)
+                                    .peerFasterProfiles.some(
+                                        (x) => x.key === key,
+                                    ),
+                            )
+                            .join(", "),
+                        ...engines.flatMap((engine) => {
+                            const r = summary.engines[engine].peers
+                                .find((p) => p.library === library)
+                                .peerFasterProfiles.find((x) => x.key === key);
+                            if (!r) {
+                                const profile =
+                                    data.ranking[engine].profiles[key];
+                                // Older Chrome results replay fewer profiles.
+                                if (!profile) return ["—", "—", "—"];
+                                const s = profile[summary.subject].ms,
+                                    o = profile[library].ms;
+                                return [num(s), num(o), times(o / s)];
+                            }
+                            return [
+                                num(r.subject),
+                                num(r.peer),
+                                times(r.ratio),
+                            ];
+                        }),
+                    ]),
+                    3,
+                );
+            }
+            const groupTitles = {
+                smallest: "Smallest size of each workload",
+                middle: "Middle sizes",
+                largest: "Largest size of each workload",
+            };
+            function renderSpeed() {
+                const s = summary.engines[el("summaryEngine").value];
+                el("costNote").textContent =
+                    summary.subject +
+                    " against the fastest of the libraries that miss at least one of the first four guarantees (" +
+                    summary.unprotected.join(", ") +
+                    "), profile by profile. Ratio = " +
+                    summary.subject +
+                    " time / that library's time. Difference = " +
+                    summary.subject +
+                    " time − that library's time, in milliseconds per cycle (six frames, the edits per cycle are listed per profile). Sizes are compared only inside a workload, so profiles are grouped by their size rank within the workload; a workload with one size counts as largest.";
+                table(
+                    el("costGroups"),
+                    [
+                        "Size group",
+                        "Profiles",
+                        summary.subject + " faster",
+                        "Median ratio",
+                        "Highest ratio",
+                        "Median difference, ms",
+                        "Largest difference, ms",
+                    ],
+                    s.costGroups.map((g) => [
+                        groupTitles[g.group],
+                        String(g.profiles),
+                        String(g.subjectFaster),
+                        times(g.medianRatio),
+                        times(g.maxRatio),
+                        ms2(g.medianDifference),
+                        ms2(g.maxDifference),
+                    ]),
+                    1,
+                );
+                el("costProfiles").replaceChildren(
+                    ...s.costGroups.map((g) => {
+                        const box = node("details"),
+                            grid = node("div");
+                        box.dataset.group = g.group;
+                        grid.className = "scroll";
+                        box.append(
+                            node(
+                                "summary",
+                                groupTitles[g.group] +
+                                    ": all " +
+                                    g.profiles +
+                                    " profiles",
+                            ),
+                            grid,
+                        );
+                        table(
+                            grid,
+                            [
+                                "Profile",
+                                "Fastest without guarantees",
+                                "Edits per cycle",
+                                summary.subject + ", ms",
+                                "Its time, ms",
+                                "Ratio",
+                                "Difference, ms",
+                            ],
+                            s.cost
+                                .filter((r) => r.group === g.group)
+                                .toSorted((a, b) => b.ratio - a.ratio)
+                                .map((r) => [
+                                    r.key,
+                                    r.library,
+                                    num(r.edits),
+                                    num(r.subject),
+                                    num(r.other),
+                                    times(r.ratio),
+                                    ms2(r.difference),
+                                ]),
+                            2,
+                        );
+                        return box;
+                    }),
+                );
+                const limit = summary.collapseRatio;
+                el("collapseNote").textContent =
+                    "Profiles where at least one of the six other libraries needs more than " +
+                    limit +
+                    " times the " +
+                    summary.subject +
+                    " cycle. Median rival = the median of the six other libraries' times. " +
+                    summary.subject +
+                    " is the fastest library in " +
+                    s.collapse.filter((r) => r.fastest === summary.subject)
+                        .length +
+                    " of these " +
+                    s.collapse.length +
+                    " profiles; the last column shows how far it is from the fastest one.";
+                el("collapseTypicalTitle").textContent =
+                    "The median rival is more than " + limit + "× slower";
+                el("collapseSomeTitle").textContent =
+                    "Only some rivals are more than " + limit + "× slower";
+                const collapseHeaders = [
+                    "Profile",
+                    summary.subject + ", ms",
+                    "Median rival, ms",
+                    "Median rival / " + summary.subject,
+                    "Slowest rival",
+                    "Slowest / " + summary.subject,
+                    "Fastest library",
+                    summary.subject + " / fastest",
+                ];
+                for (const [id, typical] of [
+                    ["collapseTypical", true],
+                    ["collapseSome", false],
+                ])
+                    table(
+                        el(id),
+                        collapseHeaders,
+                        s.collapse
+                            .filter((r) => r.typical === typical)
+                            .map((r) => [
+                                r.key,
+                                num(r.subject),
+                                num(r.medianRival),
+                                times(r.medianRatio),
+                                r.worst,
+                                times(r.worstRatio),
+                                r.fastest,
+                                times(r.subjectToFastest),
+                            ]),
+                    );
+                const own = s.sums.find((r) => r.library === summary.subject);
+                el("sumNote").textContent =
+                    "The holdout scores of all " +
+                    s.profiles +
+                    " profiles added up (ranking.json). A few large profiles decide this sum: the " +
+                    s.collapseProfiles.length +
+                    " profiles where the median rival is more than " +
+                    limit +
+                    "× slower (" +
+                    s.collapseProfiles.join(", ") +
+                    ") make up between " +
+                    Math.round(
+                        100 * Math.min(...s.sums.map((r) => r.collapseShare)),
+                    ) +
+                    "% and " +
+                    Math.round(
+                        100 * Math.max(...s.sums.map((r) => r.collapseShare)),
+                    ) +
+                    "% of a library's sum. Without them " +
+                    summary.subject +
+                    " ranks " +
+                    placeName(own.withoutCollapseRank - 1) +
+                    " of " +
+                    s.sums.length +
+                    ". Places count how often a library had the 1st … " +
+                    placeName(s.sums.length - 1) +
+                    " time in a profile.";
+                table(
+                    el("sumTable"),
+                    [
+                        "Library",
+                        "Sum, ms",
+                        "Share from those profiles",
+                        "Sum without them, ms",
+                        "Rank without them",
+                        ...s.sums.map((_, i) => placeName(i)),
+                        "Median place",
+                    ],
+                    s.sums.map((r) => [
+                        r.library,
+                        num(r.sum),
+                        Math.round(100 * r.collapseShare) + "%",
+                        num(r.withoutCollapse),
+                        String(r.withoutCollapseRank),
+                        ...r.places.map(String),
+                        num(r.medianPlace),
+                    ]),
+                    1,
+                );
+                for (const id of [
+                    "collapseTypical",
+                    "collapseSome",
+                    "sumTable",
+                ])
+                    markSubject(el(id));
+            }
+            renderGuarantees();
+            if (summary.engines) {
+                if (summary.peers.length) renderPeers();
+                else
+                    el("peerNote").textContent =
+                        "No other library passes the first four guarantees.";
+                el("summaryEngine").onchange = renderSpeed;
+                renderSpeed();
+            } else {
+                el("speed").hidden = true;
+                el("speedMissing").hidden = false;
+                el("speedMissing").textContent = data.capabilities
+                    ? "The speed comparisons need the holdout ranking of a full run (six rounds). This run has " +
+                      data.node.rounds +
+                      " round" +
+                      (data.node.rounds === 1 ? "" : "s") +
+                      "; see the time panel below for its raw values."
+                    : "The speed comparisons need capabilities.json to tell which libraries share the guarantees; this result has none.";
+            }
+            function renderContracts() {
+                const labels = {
+                    inputWrite: "Write attempt to the input object",
+                    afterExternal: "Field after outside write",
+                    previousAfterCommit:
+                        "Field of the previous read after publish",
+                    publicWrite: "Write attempt through a read",
+                    afterPublicWrite: "Field after write through a read",
+                    typedWrite: "Write attempt to Float64Array",
+                    typedAfterWrite: "Element after write attempt",
+                    liveAfterCommit: "Live field after publish",
+                    abort: "Rollback after exception",
+                };
+                function show(value) {
+                    if (value === undefined) return "—";
+                    if (typeof value === "object")
+                        return (
+                            value.error +
+                            " · value " +
+                            value.stored +
+                            " · notifications " +
+                            value.calls
+                        );
+                    return value === "returned"
+                        ? "write returned"
+                        : String(value);
+                }
+                table(
+                    el("guarantees"),
+                    ["Observation", ...libs],
+                    Object.entries(labels).map(([k, title]) => [
+                        title,
+                        ...libs.map((lib) =>
+                            show(data.contracts.guarantees[lib][k]),
+                        ),
+                    ]),
+                );
+                const families = Object.values(data.contracts.types);
+                table(
+                    el("typeSummary"),
+                    ["Check", ...libs],
+                    [
+                        [
+                            "Create and replace",
+                            ...libs.map(
+                                (lib) =>
+                                    families.filter(
+                                        (r) =>
+                                            r[lib].create === "ok" &&
+                                            r[lib].replace === "ok",
+                                    ).length +
+                                    " / " +
+                                    families.length,
+                            ),
+                        ],
+                    ],
+                );
+                const op = el("operation").value;
+                table(
+                    el("types"),
+                    ["Type", ...libs],
+                    Object.entries(data.contracts.types).map(([type, row]) => [
+                        type,
+                        ...libs.map((lib) => row[lib][op]),
+                    ]),
+                );
+            }
+            function renderStress() {
+                const s = data.stress,
+                    r = el("stressResult");
+                r.append(
+                    node(
+                        "p",
+                        num(s.size) +
+                            " rows · " +
+                            num(s.pointUpdatesPerSample) +
+                            " edits per series",
+                    ),
+                );
+                const totals = node("div"),
+                    points = node("div");
+                totals.className = points.className = "scroll";
+                r.append(totals, node("h3", "Point writes"), points);
+                table(
+                    totals,
+                    ["Measurement", "Value"],
+                    [
+                        ["Insertion", num(s.insertMs) + " ms"],
+                        ["Full scan", num(s.scanMs) + " ms"],
+                        [
+                            "Peak process memory (RSS)",
+                            num(s.maxRssKiB / 1024) + " MiB",
+                        ],
+                    ],
+                    1,
+                );
+                table(
+                    points,
+                    ["Series", "Time, ms"],
+                    s.pointSamplesMs.map((v, i) => [String(i + 1), num(v)]),
+                    1,
+                );
+            }
+            for (const button of document.querySelectorAll("nav button"))
+                button.onclick = () => {
+                    for (const other of document.querySelectorAll(
+                        "nav button",
+                    )) {
+                        const active = other === button;
+                        other.setAttribute("aria-pressed", String(active));
+                        el(other.dataset.panel).hidden = !active;
+                    }
+                };
+            el("overallMode").onchange = renderOverall;
+            el("engine").onchange = scenarioOptions;
+            el("scenario").onchange = profileOptions;
+            el("metric").onchange = renderTiming;
+            el("profile").onchange = renderTiming;
+            el("operation").onchange = renderContracts;
+            el("environment").textContent =
+                "Node " +
+                data.node.environment.node +
+                "  ·  Chrome " +
+                data.chrome.chrome +
+                "  ·  " +
+                data.node.environment.cpu;
+            table(
+                el("versions"),
+                ["Library", "Version"],
+                Object.entries(data.node.versions),
+            );
+            if (data.capabilities) {
+                for (const id of ["cases", "api"])
+                    document.querySelector('[data-panel="' + id + '"]').hidden =
+                        false;
+                const workflows = data.capabilities.workflows;
+                setOptions(
+                    el("caseId"),
+                    Object.entries(workflows).map(([id, w]) => [id, w.label]),
+                );
+                function renderCase() {
+                    const timing = [],
+                        trace = [];
+                    for (const [name, samples] of Object.entries(
+                        workflows[el("caseId").value].samples,
+                    )) {
+                        const times = samples.map((s) => s.ms);
+                        const pass = (key) =>
+                            samples.every((s) => s[key]) ? "yes" : "no";
+                        timing.push([
+                            name,
+                            num(median(times)),
+                            num(Math.min(...times)) +
+                                "–" +
+                                num(Math.max(...times)),
+                            pass("history"),
+                            pass("inputIsolated"),
+                            pass("publicProtected"),
+                            pass("rollback") +
+                                (samples[0].abortMode === "beforeSet"
+                                    ? " · before set"
+                                    : " · inside the edit"),
+                        ]);
+                        trace.push([
+                            name,
+                            ...[
+                                "delivered",
+                                "missing",
+                                "extra",
+                                "inconsistent",
+                                "wrong",
+                                "afterStop",
+                            ].map((key) =>
+                                Math.max(...samples.map((s) => s[key])),
+                            ),
+                        ]);
+                    }
+                    table(
+                        el("caseResults"),
+                        [
+                            "Library",
+                            "Median, ms",
+                            "Min–max",
+                            "Old version intact",
+                            "Input isolated¹",
+                            "Read protected¹",
+                            "Cancel without publish",
+                        ],
+                        timing,
+                    );
+                    table(
+                        el("caseTrace"),
+                        [
+                            "Library",
+                            "Calls",
+                            "Missing",
+                            "Extra",
+                            "Inconsistent state",
+                            "Wrong reads",
+                            "After unsubscribe",
+                        ],
+                        trace,
+                        1,
+                    );
+                }
+                el("caseId").onchange = renderCase;
+                renderCase();
+                function renderOperations() {
+                    const filter = el("apiFilter").value.trim().toLowerCase();
+                    const rows = data.capabilities.operations.filter((o) =>
+                        o.label.toLowerCase().includes(filter),
+                    );
+                    table(
+                        el("apiResults"),
+                        ["Operation", "Median, ms", "Min, ms", "Max, ms"],
+                        rows.map((o) => [
+                            o.label,
+                            num(median(o.samples)),
+                            num(Math.min(...o.samples)),
+                            num(Math.max(...o.samples)),
+                        ]),
+                        1,
+                    );
+                }
+                el("apiFilter").oninput = renderOperations;
+                renderOperations();
+                document.querySelector('[data-panel="cases"]').click();
+            }
+            scenarioOptions();
+            renderContracts();
+            renderStress();
+        </script>
+    </body>
+</html>

@@ -1,66 +1,54 @@
 <p align="center">
-<img height="60" alt="Statemanjs logo" src="../../assets/stateman-js-logo-full.png">
+<img height="60" alt="StatemanJS logo" src="../../assets/stateman-js-logo-full.png">
 </p>
 
-Integration of [statemanjs](https://github.com/persevie/statemanjs#readme) for SolidJS.
+# StatemanJS for Solid
 
-```tsx
-import { createState } from "@persevie/statemanjs";
-import { useStatemanjs } from "@persevie/statemanjs-solid";
+A function that exposes a [StatemanJS](https://github.com/persevie/statemanjs#readme) store as a Solid accessor. Requires Solid 1.9.20 or later.
 
-const counterState = createState(0);
-
-function App() {
-    const count = useStatemanjs(counterState);
-
-    return <p>Count {count}</p>;
-}
-```
-
-```tsx
-import { createState } from "@persevie/statemanjs";
-import { useStatemanjs } from "@persevie/statemanjs-solid";
-
-const counterState = createState(0);
-
-function App() {
-    const evenCount = useStatemanjs(countState, {
-        notifyCondition: (state) => state == 0 || state % 2 == 0,
-    });
-
-    const onClick = (): void => {
-        countState.set(countState.get() + 1);
-    };
-
-    return (
-        <>
-            <p>Count {evenCount}</p>
-            <button onClick={onClick}>Inc</button>
-        </>
-    );
-}
-```
-
-# Table of Contents
-
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-
-- [**Installation**](#installation)
-- [**For contributors**](#for-contributors)
-
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
-# **Installation**
-
-This integration for Solidjs requires you to install **statemanjs**.
+## Installation
 
 ```bash
 npm i @persevie/statemanjs @persevie/statemanjs-solid
 ```
 
-Detailed information about **statemanjs** can be found [here](https://github.com/persevie/statemanjs#readme).
+## Usage
 
-# **For contributors**
+```tsx
+import { createState } from "@persevie/statemanjs";
+import { useStatemanjs } from "@persevie/statemanjs-solid";
+
+const counterState = createState(0);
+
+function Counter() {
+    const count = useStatemanjs(counterState);
+
+    return (
+        <button onClick={() => counterState.set(counterState.get() + 1)}>
+            Clicked {count()} times
+        </button>
+    );
+}
+```
+
+`useStatemanjs(source, options?)` returns an accessor with the current value of `source` and keeps it up to date. The source is a store, a computed state or a selector. The subscription is released when the owner is disposed. On the server the accessor reads the store and creates no subscription.
+
+To follow one field, pass a selector:
+
+```ts
+const quantity = useStatemanjs(cart.createSelector((state) => state.quantity));
+```
+
+## Subscription options
+
+The second argument takes the same options as `store.subscribe`: `notifyCondition`, `properties` and `protect`.
+
+```tsx
+const evenCount = useStatemanjs(counterState, {
+    notifyCondition: (value) => value % 2 === 0,
+});
+```
+
+## Contributing
 
 See [CONTRIBUTING.md](https://github.com/persevie/statemanjs/blob/main/CONTRIBUTING.md).

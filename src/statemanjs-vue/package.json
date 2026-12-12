@@ -1,7 +1,7 @@
 {
     "name": "@persevie/statemanjs-vue",
-    "version": "1.2.2",
-    "description": "Vue wrap over proper state manager for JavaScript",
+    "version": "2.0.0",
+    "description": "Vue composable for StatemanJS, a state manager that protects your data",
     "main": "statemanjs-vue.js",
     "module": "statemanjs-vue.mjs",
     "typings": "statemanjs-vue.d.ts",
@@ -25,5 +25,17 @@
         "state",
         "store"
     ],
-    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)"
+    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)",
+    "exports": {
+        ".": {
+            "types": "./statemanjs-vue.d.ts",
+            "import": "./statemanjs-vue.mjs",
+            "require": "./statemanjs-vue.js"
+        },
+        "./*": "./*"
+    },
+    "peerDependencies": {
+        "@persevie/statemanjs": "^2.0.0",
+        "vue": "^3.5.46"
+    }
 }
