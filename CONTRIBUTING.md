@@ -22,6 +22,10 @@ A good branch name would be (where issue #123 is the ticket you're working on):
 git checkout -b 123-<branch-name>
 ```
 
+## Development checks
+
+Use the Node version from `.node-version` and the pnpm version pinned in `package.json`. Install with `pnpm install --frozen-lockfile`. Run `pnpm release:prepare` to check types, Oxlint and Oxfmt, run the tests, build with Rolldown, check that the generated documents and the README table of contents are current, and validate the five packed packages. Run `pnpm benchmark` to build the core and compare application workloads. Pushes and pull requests trigger CI. The fork and PR instructions describe how external contributors can submit changes.
+
 ## Get the style and quality right
 
 Your code should follow the same conventions and pass the same code quality checks as the rest of the project.
@@ -32,18 +36,22 @@ Your code should follow the same conventions and pass the same code quality chec
 2. Install dependencies for development.
 3. Fetch the latest changes.
 4. Make changes.
-5. Record the changes according to [conventional rules](#commit-rules).
+5. Commit the changes according to the [commit rules](#commit-rules). Describe a change that users will notice in the entry for the next version in `releases/changelog/`, then run `pnpm run docs:generate`.
 6. Fetch the latest changes.
 7. Send the changes to GitHub.
 8. Send a Pull Request.
-9. Link the Pull Request and issue with keyword] in the comment. Example: `feat #8`
+9. Link the Pull Request to its issue with a closing keyword in the description. Example: `closes #8`
 
 ## Commit rules
 
-Record the changes made by making comments in accordance with [Conventional Commits](https://conventionalcommits.org).
+Write commit messages in accordance with [Conventional Commits](https://conventionalcommits.org).
 
 ```
 <type>(optional scope): <description>
+
+<optional body>
+
+<optional footer>
 ```
 
 ### Allowed `<type>`
@@ -65,3 +73,17 @@ Record the changes made by making comments in accordance with [Conventional Comm
 -   use imperative, present tense: `change` not `changed` nor `changes`
 -   no dot (`.`) at the end
 -   use lowercase commit message
+
+### Breaking changes
+
+A commit that breaks compatibility has `!` after the type or scope and a `BREAKING CHANGE:` footer that says what breaks:
+
+```
+feat!: return a frozen snapshot from get
+
+BREAKING CHANGE: get() no longer returns the stored object. Use live() for a reference that stays current.
+```
+
+### Releases
+
+The type describes what the commit changes, not the occasion. A commit that only sets the version and release date is `chore(release): bump version 2.0.1`. A commit that carries the changes themselves keeps their type, for example `feat!:` for a major version.

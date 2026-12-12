@@ -1,9 +1,9 @@
-import { createSignal, onCleanup, onMount, Accessor } from "solid-js";
+import { createSignal, onCleanup, getOwner, Accessor } from "solid-js";
+import { isServer } from "solid-js/web";
 import type {
-    StatemanjsAPI,
-    StatemanjsComputedAPI,
+    StateSource,
     SubscriptionOptions,
-} from "../statemanjs/index";
+} from "../statemanjs/shared/entities";
 
 /**
  * Make the solid component observe the statemanjs.
@@ -15,22 +15,19 @@ import type {
  * @returns Reactive state.
  */
 function useStatemanjs<T>(
-    statemanjs: StatemanjsAPI<T> | StatemanjsComputedAPI<T>,
+    statemanjs: StateSource<T>,
     subscriptionOptions: SubscriptionOptions<T> = {},
 ): Accessor<T> {
     const [solidedState, setSolidedState] = createSignal(statemanjs.get(), {
         equals: false,
     });
 
-    let unsubscriber: () => void;
-
-    onMount(() => {
-        unsubscriber = statemanjs.subscribe((s) => {
-            setSolidedState(() => s);
+    if (!isServer && getOwner()) {
+        const stop = statemanjs.subscribe((value) => {
+            setSolidedState(() => value);
         }, subscriptionOptions);
-    });
-
-    onCleanup(() => unsubscriber());
+        onCleanup(stop);
+    }
 
     return solidedState;
 }

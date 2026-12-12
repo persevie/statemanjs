@@ -1,172 +1,97 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { DebugAPI } from "../api/debugAPI";
 import { StatemanjsAPI } from "../api/statemanjsApi";
-import { StatemanjsBaseAPI } from "../api/statemanjsBaseAPI";
+import type { StateView } from "../api/stateView";
+import type { OwnedStateAPI } from "../api/ownedStateAPI";
+import {
+    revisions,
+    registerComputed,
+    registerMutable,
+    hasDerivedInput,
+    nativeRevision,
+    inspectParent,
+    hasMultipleRoots,
+    commonRoot,
+} from "../shared/graphSource";
 import { StatemanjsComputedAPI } from "../api/statemanjsComputedAPI";
 import {
-    SetOptions,
     StatemanjsComputedServiceOptions,
-    StatemanjsServiceOptions,
     SubscriptionCb,
     SubscriptionOptions,
     UnsubscribeCb,
-    UpdateCb,
-    UpdateOptions,
 } from "../shared/entities";
-import { StatemanjsBaseService } from "./statemanjsBaseService";
-import { scheduleComputedRecompute } from "../shared/computedScheduler";
-import { formatError } from "../shared/utility";
+import { shareRepeated } from "../shared/dependencyRevisions";
+import { createComputedCache } from "./computedCache";
+import { OwnedStateCore } from "./ownedStateCore";
+import { bindFunction } from "../shared/nativeCalls";
+import {
+    flushScheduledComputed,
+    createComputedSchedule,
+} from "../shared/computedScheduler";
+import { ComputedFanout, markJoin, isJoin } from "../shared/computedFanout";
+import { ChangeDelivery } from "../shared/changeDelivery";
+import {
+    markOpaqueSources,
+    UpdateGeneration,
+} from "../shared/updateGeneration";
+import { defineOwnedData } from "../shared/ownedGraph";
 
-export class StatemanjsService<E> implements StatemanjsAPI<E> {
-    #statemanjsBaseService: StatemanjsBaseAPI<E>;
+export class StatemanjsService<E> implements OwnedStateAPI<E> {
+    declare readonly get: OwnedStateAPI<E>["get"];
+    declare readonly getRevision: () => number;
+    declare readonly set: OwnedStateAPI<E>["set"];
+    declare readonly update: OwnedStateAPI<E>["update"];
+    declare readonly at: OwnedStateAPI<E>["at"];
+    declare readonly sumBy: OwnedStateAPI<E>["sumBy"];
+    declare readonly live: OwnedStateAPI<E>["live"];
+    declare readonly updateFields: OwnedStateAPI<E>["updateFields"];
+    declare readonly subscribe: OwnedStateAPI<E>["subscribe"];
+    declare readonly unsubscribeAll: () => void;
+    declare readonly getActiveSubscribersCount: () => number;
+    declare readonly copy: () => E;
 
-    readonly DEBUG: DebugAPI<E> | undefined;
-
-    constructor(element: E, options: StatemanjsServiceOptions<E>) {
-        // Bindings
-        this.set = this.set.bind(this);
-        this.get = this.get.bind(this);
-        this.subscribe = this.subscribe.bind(this);
-        this.unsubscribeAll = this.unsubscribeAll.bind(this);
-        this.getActiveSubscribersCount =
-            this.getActiveSubscribersCount.bind(this);
-        this.update = this.update.bind(this);
-        this.unwrap = this.unwrap.bind(this);
-
-        this.#statemanjsBaseService = new StatemanjsBaseService(element, {
-            customComparator: options.customComparator,
-            defaultComparator: options.defaultComparator,
-            batch: options.batch,
-        });
-        this.DEBUG = options.debugService;
-    }
-
-    /**
-     * Accepts a new state and compares it with the current one.
-     * Nothing will happen if the passed value is equal to the current one.
-     * @param newState New state.
-     * @returns Status of operation.
-     */
-    set(newState: E, options: SetOptions<E> = {}): boolean {
-        try {
-            const wasChanged = this.#statemanjsBaseService.set(newState, {
-                afterUpdate: (): void => {
-                    if (this.DEBUG !== undefined) {
-                        this.DEBUG.transactionService.addTransaction(
-                            this.unwrap(),
-                        );
-                    }
-                },
-                ...options,
-            });
-
-            return wasChanged;
-        } catch (error) {
-            throw new Error(
-                formatError(
-                    "An error occurred while setting the new state",
-                    error,
+    constructor(element: E, batch: boolean) {
+        const source = new OwnedStateCore(element, batch);
+        // The application holds this object, so its prototype stays ordinary:
+        // own data properties, in declaration order, never pass through
+        // inherited setters.
+        defineOwnedData(this, "get", bindFunction(source.get, source));
+        defineOwnedData(this, "getRevision", () => source.revision);
+        defineOwnedData(this, "set", bindFunction(source.set, source));
+        defineOwnedData(this, "update", bindFunction(source.update, source));
+        defineOwnedData(this, "at", bindFunction(source.at, source));
+        defineOwnedData(
+            this,
+            "sumBy",
+            (...path: any[]) =>
+                new StatemanjsComputedService<number, StateView<E>>(
+                    source.sumReader(path),
+                    [this],
+                    { batch },
                 ),
-            );
-        }
-    }
-
-    /** Get current state */
-    get(): E {
-        return this.#statemanjsBaseService.get();
-    }
-
-    /**
-     * The method of subscribing to the status change.
-     * Accepts a callback function (subscription callback),
-     * which will be called at each update, and a subscription options object.
-     * In the options, you can specify information about the subscription,
-     * as well as specify the condition under which the subscriber will be notified
-     * and mark the subscriber as protected. All subscribers are unprotected by default.
-     * Protected subscribers can only be unsubscribed using the unsubscribe method returned by this method.
-     * Returns the unsubscribe callback function.
-     *
-     * @param subscriptionCb A function that runs on every update.
-     * @param subscriptionOptions Additional information and notification condition.
-     * @returns Unsubscribe callback function.
-     */
-    subscribe(
-        subscriptionCb: SubscriptionCb<E>,
-        subscriptionOptions: SubscriptionOptions<E> = {},
-    ): UnsubscribeCb {
-        return this.#statemanjsBaseService.subscribe(
-            subscriptionCb,
-            subscriptionOptions,
         );
-    }
-
-    /** Remove all unprotected subscribers */
-    unsubscribeAll(): void {
-        this.#statemanjsBaseService.unsubscribeAll();
-    }
-
-    /**
-     * Returns count of all active subscribers.
-     * @returns number.
-     */
-    getActiveSubscribersCount(): number {
-        return this.#statemanjsBaseService.getActiveSubscribersCount();
-    }
-
-    /**
-     * Flexible state update.
-     * @param updateCb Callback for state updates.
-     */
-    update(updateCb: UpdateCb<E>, options: UpdateOptions<E> = {}): boolean {
-        try {
-            const wasChanged = this.#statemanjsBaseService.update(updateCb, {
-                afterUpdate: (): void => {
-                    if (this.DEBUG !== undefined) {
-                        this.DEBUG.transactionService.addTransaction(
-                            this.unwrap(),
-                        );
-                    }
-                },
-                ...options,
-            });
-
-            return wasChanged;
-        } catch (error) {
-            throw new Error(
-                formatError(
-                    "An error occurred while updating the state",
-                    error,
-                ),
-            );
-        }
-    }
-
-    /**
-     * Unwrap a proxy object to a regular JavaScript object
-     * @returns unwrapped state
-     */
-    unwrap(): E {
-        return this.#statemanjsBaseService.unwrap();
-    }
-
-    /**
-     * Dispatch an async action
-     * @param action An async action. It accepts a stateManager object,
-     * which is used to access the current state.
-     * @returns Promise.
-     */
-    async asyncAction(
-        action: (stateManager: StatemanjsAPI<E>) => Promise<void>,
-    ): Promise<void> {
-        try {
-            await action(this);
-        } catch (error) {
-            throw new Error(
-                `An error occurred while dispatching the async action: ${
-                    (error as Error).message
-                }`,
-            );
-        }
+        defineOwnedData(this, "live", bindFunction(source.live, source));
+        defineOwnedData(
+            this,
+            "updateFields",
+            bindFunction(source.updateFields, source),
+        );
+        defineOwnedData(
+            this,
+            "subscribe",
+            bindFunction(source.subscribe, source),
+        );
+        defineOwnedData(
+            this,
+            "unsubscribeAll",
+            bindFunction(source.unsubscribeAll, source),
+        );
+        defineOwnedData(
+            this,
+            "getActiveSubscribersCount",
+            bindFunction(source.getActiveSubscribersCount, source),
+        );
+        defineOwnedData(this, "copy", bindFunction(source.copy, source));
+        registerMutable(this, source);
     }
 
     /**
@@ -175,226 +100,183 @@ export class StatemanjsService<E> implements StatemanjsAPI<E> {
      * @returns A computed state.
      */
     createSelector<T>(
-        selectorFn: (state: E) => T,
-        subscriptionOptions: SubscriptionOptions<any> = {},
+        selectorFn: (state: StateView<E>) => T,
+        subscriptionOptions: SubscriptionOptions<StateView<E>> = {},
     ): StatemanjsComputedAPI<T> {
         const selector = (): T => selectorFn(this.get());
-        return new StatemanjsComputedService<T>(selector, [this], {
-            debugService: this.DEBUG,
-            customComparator: this.#statemanjsBaseService.customComparator,
-            defaultComparator: this.#statemanjsBaseService.defaultComparator,
-            ...subscriptionOptions,
-        });
+        return new StatemanjsComputedService<T, StateView<E>>(
+            selector,
+            [this],
+            {
+                ...subscriptionOptions,
+            },
+        );
     }
 }
 
-export class StatemanjsComputedService<T> implements StatemanjsComputedAPI<T> {
-    #statemanjs: StatemanjsAPI<T>;
-    #callback: () => T;
-    #isDirty = true; // Initially dirty (needs first computation)
-    #isComputing = false; // Cycle detection flag
-    #cachedValue?: T;
-    #hasSubscribers = false; // Track if there are real subscribers
-    #isScheduled = false; // Track whether recomputation is queued
-    readonly #flushCallback: () => void;
+type Observation<T> = {
+    published: number;
+    delivery: ChangeDelivery<T>;
+    stops: UnsubscribeCb[];
+    schedule: () => void;
+};
+
+export class StatemanjsComputedService<
+    T,
+    Source = unknown,
+> implements StatemanjsComputedAPI<T> {
+    declare readonly get: () => StateView<T>;
+    declare readonly getRevision: () => number;
+    declare readonly copy: () => T;
+    declare private observation: Observation<StateView<T>> | undefined;
+    declare private readonly allNative: boolean;
+    declare private foreignRevision: number;
+    declare readonly getActiveSubscribersCount: () => number;
+    declare readonly unsubscribeAll: () => void;
+    declare readonly subscribe: (
+        callback: SubscriptionCb<StateView<T>>,
+        options?: SubscriptionOptions<StateView<T>>,
+    ) => UnsubscribeCb;
+
+    declare private compute: () => T;
+    declare private deps: (StatemanjsAPI<any> | StatemanjsComputedAPI<any>)[];
+    declare private options: StatemanjsComputedServiceOptions<T, Source>;
 
     constructor(
-        callback: () => T,
+        compute: () => T,
         deps: (StatemanjsAPI<any> | StatemanjsComputedAPI<any>)[],
-        options: StatemanjsComputedServiceOptions<any>,
+        options: StatemanjsComputedServiceOptions<T, Source>,
     ) {
-        if (!deps.length) {
-            throw new Error("No dependencies provided");
-        }
-
-        this.#callback = callback;
-        this.#flushCallback = () => {
-            this.#isScheduled = false;
-            this.#flushIfNeeded();
-        };
-
-        // Bindings
-        this.get = this.get.bind(this);
-        this.subscribe = this.subscribe.bind(this);
-        this.unsubscribeAll = this.unsubscribeAll.bind(this);
-        this.getActiveSubscribersCount =
-            this.getActiveSubscribersCount.bind(this);
-        this.unwrap = this.unwrap.bind(this);
-
-        // Initialize with dummy value (will be computed lazily on first get())
-        this.#statemanjs = new StatemanjsService<T>(undefined as any, {
-            debugService: options.debugService,
-            customComparator: options.customComparator,
-            defaultComparator: options.defaultComparator,
-            batch: options.batch,
-        });
-
-        // Subscribe to dependencies - mark as dirty instead of recomputing immediately
-        for (const d of deps) {
-            d.subscribe(
-                (): void => {
-                    this.#markDirty();
-                },
-                {
-                    notifyCondition: options.notifyCondition,
-                    protect:
-                        options.protect === undefined ? true : options.protect,
-                    properties: options.properties,
-                },
-            );
-        }
-    }
-
-    /** Mark computed state as dirty (needs recomputation) */
-    #markDirty(): void {
-        this.#isDirty = true;
-
-        if (!this.#hasSubscribers) {
-            return;
-        }
-
-        if (this.#isScheduled) {
-            return;
-        }
-
-        this.#isScheduled = true;
-        scheduleComputedRecompute(this.#flushCallback);
-    }
-
-    #flushIfNeeded(): void {
-        if (!this.#hasSubscribers) {
-            return;
-        }
-
-        if (!this.#isDirty) {
-            return;
-        }
-
-        // Avoid re-entrancy while computing
-        if (this.#isComputing) {
-            // Leave as dirty; another flush will run after current computation
-            this.#isScheduled = true;
-            scheduleComputedRecompute(this.#flushCallback);
-            return;
-        }
-
-        const oldValue = this.#cachedValue;
-        const newValue = this.#computeIfNeeded();
-
-        if (oldValue !== newValue) {
-            this.#statemanjs.set(newValue, {
-                skipGenerationIncrement: true,
-            });
-        }
-    }
-
-    /** Compute value if dirty, otherwise return cached value */
-    #computeIfNeeded(): T {
-        if (!this.#isDirty && this.#cachedValue !== undefined) {
-            return this.#cachedValue;
-        }
-
-        // Cycle detection
-        if (this.#isComputing) {
-            throw new Error(
-                "Circular dependency detected in computed state. " +
-                    "A computed state cannot depend on itself directly or indirectly.",
-            );
-        }
-
-        this.#isComputing = true;
-        try {
-            this.#cachedValue = this.#callback();
-            this.#isDirty = false;
-            return this.#cachedValue;
-        } finally {
-            this.#isComputing = false;
-        }
-    }
-
-    /** Get current state */
-    get(): T {
-        // Lazy evaluation: compute only when accessed and if dirty
-        if (this.#isDirty) {
-            const oldValue = this.#cachedValue;
-            const newValue = this.#computeIfNeeded();
-
-            this.#isScheduled = false;
-
-            // Notify subscribers if value changed
-            if (oldValue !== newValue) {
-                // Skip generation increment - not from a base state change
-                this.#statemanjs.set(newValue, {
-                    skipGenerationIncrement: true,
-                });
-            }
-
-            return newValue;
-        }
-
-        return this.#cachedValue!;
-    }
-
-    /**
-     * The method of subscribing to the status change.
-     * Accepts a callback function (subscription callback),
-     * which will be called at each update, and a subscription options object.
-     * In the options, you can specify information about the subscription,
-     * as well as specify the condition under which the subscriber will be notified
-     * and mark the subscriber as protected. All subscribers are unprotected by default.
-     * Protected subscribers can only be unsubscribed using the unsubscribe method returned by this method.
-     * Returns the unsubscribe callback function.
-     *
-     * @param subscriptionCb A function that runs on every update.
-     * @param subscriptionOptions Additional information and notification condition.
-     * @returns Unsubscribe callback function.
-     */
-    subscribe(
-        subscriptionCb: SubscriptionCb<T>,
-        subscriptionOptions?: SubscriptionOptions<T> | undefined,
-    ): UnsubscribeCb {
-        if (!this.#hasSubscribers) {
-            this.#hasSubscribers = true;
-
-            if (this.#isDirty && !this.#isScheduled) {
-                this.#isScheduled = true;
-                scheduleComputedRecompute(this.#flushCallback);
-            }
-        }
-
-        const unsubscribe = this.#statemanjs.subscribe(
-            subscriptionCb,
-            subscriptionOptions,
+        // The application holds this object: its fields are defined as own
+        // data properties, in declaration order, before any closure can read
+        // them, and never pass through inherited setters.
+        defineOwnedData(this, "compute", compute);
+        defineOwnedData(this, "deps", deps);
+        defineOwnedData(this, "options", options);
+        defineOwnedData(this, "get", undefined);
+        defineOwnedData(this, "getRevision", undefined);
+        defineOwnedData(this, "copy", undefined);
+        defineOwnedData(this, "observation", undefined);
+        defineOwnedData(this, "allNative", undefined);
+        defineOwnedData(this, "foreignRevision", 0);
+        defineOwnedData(
+            this,
+            "getActiveSubscribersCount",
+            () => this.observation?.delivery.count ?? 0,
         );
+        defineOwnedData(this, "unsubscribeAll", () =>
+            this.observation?.delivery.clear(),
+        );
+        defineOwnedData(
+            this,
+            "subscribe",
+            (
+                callback: SubscriptionCb<StateView<T>>,
+                options?: SubscriptionOptions<StateView<T>>,
+            ) =>
+                this.observe(
+                    (this.observation ??= this.createObservation(
+                        !!this.options.batch,
+                    )),
+                    callback,
+                    options,
+                ),
+        );
+        if (!deps.length) throw new Error("No dependencies provided");
+        this.deps = [...new Set(deps)];
+        const readers = this.deps.map(nativeRevision);
+        const allNative = readers.every((read) => read !== undefined);
+        this.allNative = allNative;
+        // An external dependency may read any base store, even while detached.
+        if (!allNative) markOpaqueSources();
+        const join = allNative && readers.length > 1;
+        // Distinct base stores cannot share an origin.
+        const root =
+            join && hasDerivedInput(this.deps) ? commonRoot(readers) : null;
+        const parent = join ? root : (readers[0] ?? null);
+        const inputs =
+            join && (!root || hasMultipleRoots(root))
+                ? shareRepeated(readers)
+                : readers;
+        const cache = createComputedCache(
+            () => this.compute(),
+            inputs,
+            root,
+            allNative,
+            options,
+            () => this.foreignRevision,
+            () => !this.observation?.stops.length,
+        );
+        const canonicalGet = cache.get;
+        this.get = canonicalGet;
+        this.copy = cache.copy;
+        this.getRevision = cache.getRevision;
+        if (allNative) revisions.set(this, this.getRevision);
+        if (allNative)
+            registerComputed(this.getRevision, (request) =>
+                request === inspectParent ? parent : canonicalGet,
+            );
+    }
 
-        // Wrap unsubscribe to update flag
-        return () => {
-            unsubscribe();
-            // Update flag if no more subscribers
-            this.#hasSubscribers =
-                this.#statemanjs.getActiveSubscribersCount() > 0;
+    private createObservation(batch: boolean): Observation<StateView<T>> {
+        const stops: UnsubscribeCb[] = [];
+        const Delivery =
+            !batch && this.allNative ? ComputedFanout : ChangeDelivery;
+        const delivery = new Delivery(this.get, batch, () => {
+            if (stops.length === 1) stops.pop()!();
+            else for (const stop of stops.splice(0)) stop();
+        });
+        const observation: Observation<StateView<T>> = {
+            published: -1,
+            delivery,
+            stops,
+            schedule: createComputedSchedule(() => {
+                if (!delivery.count) return;
+                const revision = this.getRevision();
+                if (revision === observation.published) return;
+                observation.published = revision;
+                delivery.publish(null);
+            }),
         };
+        if (this.allNative && this.deps.length > 1)
+            markJoin(observation.schedule);
+        return observation;
     }
 
-    /** Remove all unprotected subscribers */
-    unsubscribeAll(): void {
-        this.#statemanjs.unsubscribeAll();
-        this.#hasSubscribers = this.#statemanjs.getActiveSubscribersCount() > 0;
-    }
-
-    /**
-     * Returns count of all active subscribers.
-     * @returns number.
-     */
-    getActiveSubscribersCount(): number {
-        return this.#statemanjs.getActiveSubscribersCount();
-    }
-
-    /**
-     * Unwrap a proxy object to a regular JavaScript object
-     * @returns unwrapped state
-     */
-    unwrap(): T {
-        return this.#statemanjs.unwrap();
+    private observe(
+        observation: Observation<StateView<T>>,
+        callback: SubscriptionCb<StateView<T>>,
+        options?: SubscriptionOptions<StateView<T>>,
+    ) {
+        if (!observation.delivery.count) {
+            observation.published = this.getRevision();
+            const filter = {
+                properties: this.options.properties,
+                notifyCondition: this.options.notifyCondition,
+                protect: this.options.protect ?? true,
+            };
+            try {
+                const schedule = observation.schedule;
+                this.deps.forEach((dep) => {
+                    const invalidate =
+                        this.allNative || revisions.has(dep)
+                            ? schedule
+                            : () => {
+                                  this.foreignRevision++;
+                                  UpdateGeneration.increment();
+                                  schedule();
+                                  flushScheduledComputed();
+                              };
+                    observation.stops.push(dep.subscribe(invalidate, filter));
+                });
+            } catch (error) {
+                for (const stop of observation.stops.splice(0)) stop();
+                throw error;
+            }
+        }
+        const delivery = observation.delivery;
+        if (isJoin(callback) && delivery instanceof ComputedFanout)
+            return delivery.subscribeJoin(this, callback, options);
+        return delivery.subscribe(callback, options);
     }
 }

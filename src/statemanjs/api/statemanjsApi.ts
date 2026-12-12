@@ -2,28 +2,30 @@ import {
     SubscriptionCb,
     SubscriptionOptions,
     UnsubscribeCb,
-    UpdateCb,
-    UpdateOptions,
-    SetOptions,
+    SyncCallback,
 } from "../shared/entities";
-import { DebugAPI } from "./debugAPI";
 import { StatemanjsComputedAPI } from "./statemanjsComputedAPI";
+import type { StateView } from "./stateView";
 
 /**
  * Public API.
- * Interacts with the @see {StatemanjsBaseAPI}.
  */
 export interface StatemanjsAPI<T> {
     /**
      * Accepts a new state and compares it with the current one.
      * Nothing will happen if the passed value is equal to the current one.
+     * A call made while this state notifies its subscribers commits at once;
+     * its subscribers are notified after the current delivery.
      * @param newState New state.
      * @returns Status of operation.
      */
-    set(newState: T, options?: SetOptions<T>): boolean;
+    set(newState: T | StateView<T>): boolean;
 
-    /** Get current state */
-    get(): T;
+    /** Read the protected committed version. */
+    get(): StateView<T>;
+
+    /** Monotonic version for external-store consumers, including in-place writes. */
+    getRevision?(): number;
 
     /**
      * The method of subscribing to the status change.
@@ -40,8 +42,8 @@ export interface StatemanjsAPI<T> {
      * @returns Unsubscribe callback function.
      */
     subscribe(
-        subscriptionCb: SubscriptionCb<T>,
-        subscriptionOptions?: SubscriptionOptions<T>,
+        subscriptionCb: SubscriptionCb<StateView<T>>,
+        subscriptionOptions?: SubscriptionOptions<StateView<T>>,
     ): UnsubscribeCb;
 
     /** Remove all unprotected subscribers */
@@ -54,26 +56,15 @@ export interface StatemanjsAPI<T> {
     getActiveSubscribersCount(): number;
 
     /**
-     * Flexible state update.
-     * @param updateCb Callback for state updates.
+     * Commit the changes from a synchronous draft callback. A call made while
+     * this state notifies its subscribers commits at once; its subscribers are
+     * notified after the current delivery. Writing to this state inside the
+     * callback throws.
      */
-    update(updateCb: UpdateCb<T>, options?: UpdateOptions<T>): boolean;
+    update<Result>(updateCb: SyncCallback<T, Result>): boolean;
 
-    /**
-     * Unwrap a proxy object to a regular JavaScript object
-     * @returns unwrapped state
-     */
-    unwrap(): T;
-
-    /**
-     * Dispatch an async action
-     * @param action An async action. It accepts a stateManager object,
-     * which is used to access the current state.
-     * @returns Promise.
-     */
-    asyncAction(
-        action: (stateManager: StatemanjsAPI<T>) => Promise<void>,
-    ): Promise<void>;
+    /** Copy the current state into independent, writable data. */
+    copy(): T;
 
     /**
      * Create a computed state for a state property.
@@ -81,14 +72,7 @@ export interface StatemanjsAPI<T> {
      * @returns A computed state.
      */
     createSelector<E>(
-        selectorFn: (state: T) => E,
-        subscriptionOptions?: SubscriptionOptions<unknown>,
+        selectorFn: (state: StateView<T>) => E,
+        subscriptionOptions?: SubscriptionOptions<StateView<T>>,
     ): StatemanjsComputedAPI<E>;
-
-    /**
-     * Debug API. Allows you to use additional debugging functionality such as transactions.
-     * Parameters are set when creating the state.
-     * @see {DebugAPI}
-     */
-    DEBUG?: DebugAPI<T>;
 }

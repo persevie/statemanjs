@@ -1,0 +1,38 @@
+{
+    "plugins": [
+        "typescript"
+    ],
+    "categories": {
+        "correctness": "error"
+    },
+    "rules": {
+        "no-unused-vars": [
+            "error",
+            {
+                "argsIgnorePattern": "^_",
+                "varsIgnorePattern": "^_",
+                "caughtErrorsIgnorePattern": "^_"
+            }
+        ],
+        "typescript/no-explicit-any": "error",
+        "typescript/no-unsafe-function-type": "error"
+    },
+    "ignorePatterns": [
+        "**/coverage/**"
+    ],
+    "overrides": [
+        {
+            "files": [
+                "src/statemanjs-react/**/*.{ts,tsx}"
+            ],
+            "plugins": [
+                "typescript",
+                "react"
+            ],
+            "rules": {
+                "react/rules-of-hooks": "error",
+                "react/exhaustive-deps": "error"
+            }
+        }
+    ]
+}

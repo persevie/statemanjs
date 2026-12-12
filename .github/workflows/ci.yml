@@ -11,55 +11,55 @@ on:
 jobs:
     test:
         runs-on: ubuntu-latest
-        strategy:
-            matrix:
-                node-version: [lts/*]
 
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7.0.1
             - name: Install pnpm
-              uses: pnpm/action-setup@v4
+              uses: pnpm/action-setup@v6.1.1
+            - name: Use the project Node.js version
+              uses: actions/setup-node@v7.2.0
               with:
-                  version: 9
-            - name: Use Node.js ${{ matrix.node-version }}
-              uses: actions/setup-node@v4
-              with:
-                  node-version: ${{ matrix.node-version }}
+                  node-version-file: .node-version
                   cache: "pnpm"
             - run: pnpm install --frozen-lockfile
-            - run: pnpm run test:all
+            - run: pnpm run release:prepare
+            - run: pnpm benchmark --quick
+
+            - uses: actions/upload-artifact@v7.0.2
+              with:
+                  name: benchmark-results
+                  path: benchmark-results/
+                  if-no-files-found: error
 
             - name: Archive code coverage results
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7.0.2
               with:
                   name: code-coverage
                   path: |
                       src/statemanjs/coverage/lcov.info
                       src/statemanjs-react/coverage/lcov.info
+                      src/statemanjs-vue/coverage/lcov.info
+                      src/statemanjs-solid/coverage/lcov.info
+                      src/statemanjs-svelte/coverage/lcov.info
 
     codecov:
         needs: test
         runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                package: [statemanjs, statemanjs-react, statemanjs-vue, statemanjs-solid, statemanjs-svelte]
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7.0.1
 
             - name: Download code coverage results
-              uses: actions/download-artifact@v4
+              uses: actions/download-artifact@v8.0.2
               with:
                   name: code-coverage
 
-            - name: Upload coverage reports to Codecov - statemanjs
-              uses: codecov/codecov-action@v3
+            - name: Upload package coverage
+              uses: codecov/codecov-action@v7.1.1
               with:
-                  files: statemanjs/coverage/lcov.info
-                  flags: statemanjs
-              env:
-                  CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
-            - name: Upload coverage reports to Codecov - statemanjs-react
-              uses: codecov/codecov-action@v3
-              with:
-                  files: statemanjs-react/coverage/lcov.info
-                  flags: statemanjs-react
+                  files: ${{ matrix.package }}/coverage/lcov.info
+                  flags: ${{ matrix.package }}
               env:
                   CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

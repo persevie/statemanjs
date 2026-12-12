@@ -1,70 +1,72 @@
 <p align="center">
-<img height="60" alt="Statemanjs logo" src="../../assets/stateman-js-logo-full.png">
+<img height="60" alt="StatemanJS logo" src="../../assets/stateman-js-logo-full.png">
 </p>
 
-Integration for React (functional components style) of [statemanjs](https://github.com/persevie/statemanjs).
+# StatemanJS for React
 
-# Table of Contents
+A hook that makes a function component re-render when a [StatemanJS](https://github.com/persevie/statemanjs#readme) store changes. Works with React 18 and 19.
 
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-
--   [**API**](#api)
--   [**Usage**](#usage)
--   [**For contributors**](#for-contributors)
-
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
-## **API**
-
-Here is a detailed view of the API:
-
-```ts
-/**
- * Make the react component observe the statemanjs.
- * In the options, you can specify information about the observer,
- * as well as specify the condition under which the observer will be notified.
- *
- * @param statemanjs Statemanjs to observe.
- * @param subscriptionOptions Additional information and notification condition.
- * @returns Reactive state.
- */
-function useStatemanjs<T>(
-    statemanjs: StatemanjsAPI<T>,
-    subscriptionOptions?: SubscriptionOptions<T>,
-): T;
-```
-
-# **Usage**
+## Installation
 
 ```bash
-npm i statemanjs statemanjs-react
+npm i @persevie/statemanjs @persevie/statemanjs-react
 ```
 
+## Usage
+
 ```jsx
-import { createState } from "statemanjs";
-import { useStatemanjs } from "statemanjs-react";
+import { createState } from "@persevie/statemanjs";
+import { useStatemanjs } from "@persevie/statemanjs-react";
 
 const counterState = createState(0);
 
-function Component() {
-    const counter = useStatemanjs(counterState);
-
-    const onClick = () => {
-        counterState.set(counter + 1);
-    };
+function Counter() {
+    const count = useStatemanjs(counterState);
 
     return (
-        <div>
-            <button onClick={onClick}>Click me</button>
-            <p>Count of clicks {counter}</p>
-        </div>
+        <button onClick={() => counterState.set(count + 1)}>
+            Clicked {count} times
+        </button>
     );
 }
 ```
 
-Detailed information about **statemanjs** can be found [here](https://github.com/persevie/statemanjs#readme).
+`useStatemanjs(source, options?)` returns the current value of `source` and subscribes the component to it. The source is a store, a computed state or a selector.
 
-# **For contributors**
+## Observe one field
+
+Create a selector for the field and keep it stable across renders. The component then re-renders only when that field changes.
+
+```tsx
+import { useMemo } from "react";
+import type { OwnedStateAPI } from "@persevie/statemanjs";
+import { useStatemanjs } from "@persevie/statemanjs-react";
+
+type Cart = { quantity: number };
+
+function Quantity({ cart }: { cart: OwnedStateAPI<Cart> }) {
+    const quantity = useMemo(
+        () => cart.createSelector((state) => state.quantity),
+        [cart],
+    );
+    const value = useStatemanjs(quantity);
+    return <span>{value}</span>;
+}
+```
+
+## Subscription options
+
+The second argument takes the same options as `store.subscribe`: `notifyCondition`, `properties` and `protect`. Keep the options object stable, for example as a module constant or with `useMemo`; a new object on every render makes the hook subscribe again.
+
+```jsx
+const evenOnly = { notifyCondition: (value) => value % 2 === 0 };
+
+function EvenCounter() {
+    const count = useStatemanjs(counterState, evenOnly);
+    return <p>{count}</p>;
+}
+```
+
+## Contributing
 
 See [CONTRIBUTING.md](https://github.com/persevie/statemanjs/blob/main/CONTRIBUTING.md).

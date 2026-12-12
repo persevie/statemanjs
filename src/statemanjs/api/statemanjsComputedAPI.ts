@@ -3,10 +3,14 @@ import {
     SubscriptionOptions,
     UnsubscribeCb,
 } from "../shared/entities";
+import type { StateView } from "./stateView";
 
 export interface StatemanjsComputedAPI<T> {
-    /** Get current state */
-    get(): T;
+    /** Read the protected result. */
+    get(): StateView<T>;
+
+    /** Monotonic version for external-store consumers, including in-place writes. */
+    getRevision?(): number;
     /**
      * The method of subscribing to the status change.
      * Accepts a callback function (subscription callback),
@@ -22,8 +26,8 @@ export interface StatemanjsComputedAPI<T> {
      * @returns Unsubscribe callback function.
      */
     subscribe(
-        subscriptionCb: SubscriptionCb<T>,
-        subscriptionOptions?: SubscriptionOptions<T>,
+        subscriptionCb: SubscriptionCb<StateView<T>>,
+        subscriptionOptions?: SubscriptionOptions<StateView<T>>,
     ): UnsubscribeCb;
 
     /** Remove all unprotected subscribers */
@@ -35,9 +39,6 @@ export interface StatemanjsComputedAPI<T> {
      */
     getActiveSubscribersCount(): number;
 
-    /**
-     * Unwrap a proxy object to a regular JavaScript object
-     * @returns unwrapped state
-     */
-    unwrap(): T;
+    /** Copy the current result into independent, writable data. */
+    copy(): T;
 }

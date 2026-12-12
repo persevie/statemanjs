@@ -1,14 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { formatError } from "../shared/utility";
 import {
     StatemanjsAPI,
     StatemanjsComputedAPI,
     createComputedState,
     createState,
 } from "../index";
-import { TransactionService } from "../service/transactionService";
-import _ from "lodash";
 
 type Moon = {
     name: string;
@@ -60,23 +57,23 @@ describe("Statemanjs API", () => {
         });
 
         counterState.set(1);
-        expect(counterState.get()).toBe(1);
+        expect(counterState.live()).toBe(1);
         expect(notifyCount).toBe(1);
 
         counterState.set(1); // Same value
         expect(notifyCount).toBe(1); // Should not notify
 
-        counterState.set(2, { skipComparison: true });
-        expect(notifyCount).toBe(2); // Should notify even with same value
+        counterState.set(2);
+        expect(notifyCount).toBe(2);
     });
 
     test("it should work with primitive state (string)", () => {
         const messageState = createState<string>("Hello");
 
-        expect(messageState.get()).toBe("Hello");
+        expect(messageState.live()).toBe("Hello");
 
         messageState.set("World");
-        expect(messageState.get()).toBe("World");
+        expect(messageState.live()).toBe("World");
     });
 
     test("it should work with primitive state (boolean)", () => {
@@ -88,7 +85,7 @@ describe("Statemanjs API", () => {
         });
 
         flagState.set(true);
-        expect(flagState.get()).toBe(true);
+        expect(flagState.live()).toBe(true);
         expect(notifyCount).toBe(1);
     });
 
@@ -100,7 +97,7 @@ describe("Statemanjs API", () => {
                 // This should throw
                 return s;
             });
-        }).toThrow("Cannot use 'update' method on primitive state");
+        }).toThrow("Use set to replace primitive state");
     });
 
     test("it should work with batch option enabled", () => {
@@ -175,56 +172,6 @@ describe("Statemanjs API", () => {
         expect(count2).toBe(1);
     });
 
-    test("it should skip generation increment when specified", () => {
-        const planetState = createState<Planet>({
-            name: "Earth",
-            system: "Solar system",
-            moons: [{ name: "Moon" }],
-        });
-
-        let notifyCount = 0;
-        planetState.subscribe(() => {
-            notifyCount++;
-        });
-
-        planetState.set(
-            {
-                name: "Mars",
-                system: "Solar system",
-                moons: [{ name: "Phobos" }],
-            },
-            { skipGenerationIncrement: true },
-        );
-
-        expect(notifyCount).toBe(1);
-    });
-
-    test("it should use shallow comparator correctly", () => {
-        type SimpleState = {
-            count: number;
-            name: string;
-        };
-
-        const state = createState<SimpleState>(
-            { count: 0, name: "test" },
-            { defaultComparator: "shallow" },
-        );
-
-        let notifyCount = 0;
-        state.subscribe(() => {
-            notifyCount++;
-        });
-
-        // Same values - should not notify
-        const result = state.set({ count: 0, name: "test" });
-        expect(result).toBe(false);
-        expect(notifyCount).toBe(0);
-
-        // Different value - should notify
-        state.set({ count: 1, name: "test" });
-        expect(notifyCount).toBe(1);
-    });
-
     test("it should return false when update does not change state", () => {
         const planetState = createState<Planet>({
             name: "Earth",
@@ -232,40 +179,11 @@ describe("Statemanjs API", () => {
             moons: [{ name: "Moon" }],
         });
 
-        const result = planetState.update((s) => {
+        const result = planetState.update(() => {
             // Do nothing
         });
 
         expect(result).toBe(false);
-    });
-
-    test("it should handle customComparatorOverride option", () => {
-        const planetState = createState<Planet>({
-            name: "Earth",
-            system: "Solar system",
-            moons: [{ name: "Moon" }],
-        });
-
-        let notifyCount = 0;
-        planetState.subscribe(() => {
-            notifyCount++;
-        });
-
-        // Custom comparator that always returns false (always different)
-        planetState.set(
-            {
-                name: "Earth",
-                system: "Solar system",
-                moons: [{ name: "Moon" }],
-            },
-            {
-                customComparatorOverride: () => false,
-                comparatorOverride: "custom",
-            },
-        );
-
-        // Should notify because comparator returns false
-        expect(notifyCount).toBe(1);
     });
 
     test("it should return value (get method)", () => {
@@ -275,7 +193,7 @@ describe("Statemanjs API", () => {
             moons: [{ name: "Moon" }],
         });
 
-        expect(planetState.get()).toMatchObject({
+        expect(planetState.live()).toMatchObject({
             name: "Earth",
             system: "Solar system",
             moons: [{ name: "Moon" }],
@@ -293,14 +211,14 @@ describe("Statemanjs API", () => {
             system: "Solar system",
             moons: [{ name: "Phobos" }],
         });
-        expect(planetState.get()).toMatchObject({
+        expect(planetState.live()).toMatchObject({
             name: "Mars",
             system: "Solar system",
             moons: [{ name: "Phobos" }],
         });
     });
 
-    test("it should not update state or notify subscribers if the same object is passed to set", () => {
+    test("it should not notify subscribers if the live root is passed to set", () => {
         const initialState = {
             name: "Earth",
             system: "Solar System",
@@ -315,10 +233,7 @@ describe("Statemanjs API", () => {
             },
         };
 
-        const planetState = createState<Planet>(
-            { ...initialState },
-            { defaultComparator: "shallow" },
-        );
+        const planetState = createState<Planet>(initialState);
 
         let notifyCount = 0;
 
@@ -326,9 +241,9 @@ describe("Statemanjs API", () => {
             notifyCount++;
         });
 
-        planetState.set({ ...initialState });
+        expect(planetState.set(planetState.live())).toBe(false);
 
-        expect(planetState.get()).toMatchObject({ ...initialState });
+        expect(planetState.live()).toMatchObject({ ...initialState });
         expect(notifyCount).toBe(0);
     });
 
@@ -345,7 +260,7 @@ describe("Statemanjs API", () => {
             }
         });
 
-        expect(planetState.get()).toMatchObject({
+        expect(planetState.live()).toMatchObject({
             name: "Mars",
             system: "Solar system",
             moons: [{ name: "Phobos" }, { name: "Deimos" }],
@@ -461,28 +376,28 @@ describe("Statemanjs API", () => {
         expect(moonObserverState.getActiveSubscribersCount()).toBe(1);
     });
 
-    test("it should unwrap state", () => {
+    test("it should copy state", () => {
         const planetState = createState<Planet>({
             name: "earth", // typo
             system: "Solar system",
             moons: [{ name: "Moon" }],
         });
 
-        const unwrappedPlanet = planetState.unwrap();
+        const unwrappedPlanet = planetState.copy();
         unwrappedPlanet.name = "Earth"; // fix typo
 
         expect(unwrappedPlanet.name).toBe("Earth");
-        expect(planetState.get().name).toBe("earth");
+        expect(planetState.live().name).toBe("earth");
     });
 
-    test("it should unwrap deep state", () => {
+    test("it should copy deep state", () => {
         const planetState = createState<Planet>({
             name: "Earth",
             system: "Solar system",
             moons: [{ name: "moon" }], // typo
         });
 
-        const unwrappedPlanet = planetState.unwrap();
+        const unwrappedPlanet = planetState.copy();
         unwrappedPlanet.moons[0].name = "Moon"; // fix typo
 
         expect(unwrappedPlanet.moons[0].name).toBe("Moon");
@@ -541,7 +456,7 @@ describe("Statemanjs API", () => {
         let countOfNotifications = 0;
 
         let currStartPreparingForManeuver =
-            shuttleState.get().startPreparingForManeuver;
+            shuttleState.live().startPreparingForManeuver;
 
         shuttleState.subscribe(
             (s) => {
@@ -577,52 +492,6 @@ describe("Statemanjs API", () => {
             speed: 2800,
             exitManeuverDistance: 15000,
             startPreparingForManeuver: true,
-        });
-
-        expect(countOfNotifications).toBe(1);
-    });
-
-    test("the custom comparator (`_.isEqual`) should works", () => {
-        const initialState = {
-            name: "Earth",
-            system: "Solar System",
-            moons: [{ name: "Moon" }],
-            characteristics: {
-                gravity: 1,
-                atmosphere: {
-                    composition: {
-                        oxygen: 21,
-                    },
-                },
-            },
-        };
-
-        const planetState = createState(
-            { ...initialState },
-            {
-                customComparator: (a, b): boolean => _.isEqual(a, b),
-                defaultComparator: "custom",
-            },
-        );
-
-        let countOfNotifications = 0;
-
-        planetState.subscribe(() => {
-            countOfNotifications = countOfNotifications + 1;
-        });
-
-        planetState.set({ ...initialState });
-
-        expect(countOfNotifications).toBe(0);
-
-        planetState.set({
-            ...initialState,
-            ...{
-                characteristics: {
-                    gravity: 1,
-                    atmosphere: { composition: { oxygen: 20 } },
-                },
-            },
         });
 
         expect(countOfNotifications).toBe(1);
@@ -671,24 +540,20 @@ describe("Statemanjs API", () => {
     test("it should async set new state", async () => {
         const planetState = createState<Planet | null>(null);
 
-        const asyncAction = async (
+        const loadPlanet = async (
             stateManager: StatemanjsAPI<Planet | null>,
-        ) => {
-            return new Promise<void>((resolve) => {
-                setTimeout(() => {
-                    stateManager.set({
-                        name: "Mars",
-                        system: "Solar system",
-                        moons: [{ name: "Phobos" }],
-                    });
-                    resolve();
-                }, 100);
+        ): Promise<void> => {
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            stateManager.set({
+                name: "Mars",
+                system: "Solar system",
+                moons: [{ name: "Phobos" }],
             });
         };
 
-        await planetState.asyncAction(asyncAction);
-        expect(planetState.get()).not.toBeNull();
-        expect(planetState.get()).toMatchObject({
+        await loadPlanet(planetState);
+        expect(planetState.live()).not.toBeNull();
+        expect(planetState.live()).toMatchObject({
             name: "Mars",
             system: "Solar system",
             moons: [{ name: "Phobos" }],
@@ -703,7 +568,7 @@ describe("Statemanjs API", () => {
         });
 
         const planetNameSelectorState: StatemanjsComputedAPI<string> =
-            planetState.createSelector((state: Planet) => state.name, {
+            planetState.createSelector((state) => state.name, {
                 properties: ["name"],
             });
 
@@ -720,7 +585,7 @@ describe("Statemanjs API", () => {
         });
 
         expect(count).toBe(0);
-        expect(planetState.get()).toMatchObject({
+        expect(planetState.live()).toMatchObject({
             name: "Mars",
             system: "Solar system",
             moons: [{ name: "Phobos" }],
@@ -761,8 +626,8 @@ describe("Statemanjs API", () => {
         });
 
         expect(notificationCount).toBe(1);
-        expect(state.get().todos[0].completed).toBe(true);
-        expect(state.get().todos[1].completed).toBe(false);
+        expect(state.live().todos[0].completed).toBe(true);
+        expect(state.live().todos[1].completed).toBe(false);
     });
 
     test("it should track changes via array filter() method", () => {
@@ -791,7 +656,7 @@ describe("Statemanjs API", () => {
         });
 
         expect(notificationCount).toBe(1);
-        expect(state.get().todos.every((t) => t.completed)).toBe(true);
+        expect(state.live().todos.every((t) => t.completed)).toBe(true);
     });
 
     test("it should track changes via array map() method", () => {
@@ -819,8 +684,8 @@ describe("Statemanjs API", () => {
         });
 
         expect(notificationCount).toBe(1);
-        expect(state.get().todos[0].completed).toBe(true);
-        expect(state.get().todos[1].completed).toBe(false);
+        expect(state.live().todos[0].completed).toBe(true);
+        expect(state.live().todos[1].completed).toBe(false);
     });
 
     test("it should track changes via array at() method", () => {
@@ -848,7 +713,7 @@ describe("Statemanjs API", () => {
         });
 
         expect(notificationCount).toBe(1);
-        expect(state.get().todos[0].completed).toBe(true);
+        expect(state.live().todos[0].completed).toBe(true);
     });
 
     test("it should track changes via array slice() method", () => {
@@ -877,9 +742,9 @@ describe("Statemanjs API", () => {
         });
 
         expect(notificationCount).toBe(1);
-        expect(state.get().todos[0].completed).toBe(true);
-        expect(state.get().todos[1].completed).toBe(true);
-        expect(state.get().todos[2].completed).toBe(false);
+        expect(state.live().todos[0].completed).toBe(true);
+        expect(state.live().todos[1].completed).toBe(true);
+        expect(state.live().todos[2].completed).toBe(false);
     });
 });
 
@@ -898,7 +763,7 @@ describe("Statemanjs security", () => {
             moons: [{ name: "Phobos" }, { name: "Deimos" }],
         };
 
-        expect(planetState.get()).toMatchObject({
+        expect(planetState.live()).toMatchObject({
             name: "Earth",
             system: "Solar system",
             moons: [{ name: "Moon" }],
@@ -914,7 +779,8 @@ describe("Statemanjs security", () => {
         const planetState = createState<Planet>(planet);
 
         const expectErr = () => {
-            planetState.get().name = "Mars";
+            // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+            planetState.live().name = "Mars";
         };
 
         expect(expectErr).toThrow();
@@ -928,7 +794,7 @@ describe("Statemanjs security", () => {
         };
         const planetState = createState<Planet>(planet);
 
-        const expectErr = () => Object.freeze(planetState.get());
+        const expectErr = () => Object.freeze(planetState.live());
 
         expect(expectErr).toThrow();
     });
@@ -940,7 +806,8 @@ describe("Statemanjs security", () => {
             moons: new Set("Phobos"),
         });
 
-        const expectErr = () => planetState.get().moons?.add("Deimos");
+        // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+        const expectErr = () => planetState.live().moons?.add("Deimos");
 
         expect(expectErr).toThrow();
     });
@@ -967,7 +834,8 @@ describe("Statemanjs security", () => {
             moons,
         });
 
-        const expectErr = () => planetState.get().moons?.delete("Deimos");
+        // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+        const expectErr = () => planetState.live().moons?.delete("Deimos");
 
         expect(expectErr).toThrow();
     });
@@ -994,7 +862,8 @@ describe("Statemanjs security", () => {
             moons: new Map(),
         });
 
-        const expectErr = () => planetState.get().moons?.set("0", "Deimos");
+        // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+        const expectErr = () => planetState.live().moons?.set("0", "Deimos");
 
         expect(expectErr).toThrow();
     });
@@ -1018,7 +887,8 @@ describe("Statemanjs security", () => {
             moons: new Set("Phobos"),
         });
 
-        const expectErr = () => planetState.get().moons?.add("Deimos");
+        // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+        const expectErr = () => planetState.live().moons?.add("Deimos");
 
         expect(expectErr).toThrow();
     });
@@ -1043,7 +913,8 @@ describe("Statemanjs security", () => {
         });
 
         const expectErr = () =>
-            planetState.get().moons?.fill({ name: "Moon" }, 2, 4);
+            // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+            planetState.live().moons?.fill({ name: "Moon" }, 0, 1);
 
         expect(expectErr).toThrow();
     });
@@ -1067,7 +938,8 @@ describe("Statemanjs security", () => {
             moons: [{ name: "Phobos" }, { name: "Deimos" }],
         });
 
-        const expectErr = () => planetState.get().moons?.reverse();
+        // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+        const expectErr = () => planetState.live().moons?.reverse();
 
         expect(expectErr).toThrow();
     });
@@ -1092,7 +964,7 @@ describe("Statemanjs security", () => {
             anyInfo: [4, 10, 2, 0, 3],
         });
 
-        const expectErr = () => planetState.get().anyInfo?.sort();
+        const expectErr = () => planetState.live().anyInfo?.sort();
 
         expect(expectErr).toThrow();
     });
@@ -1119,7 +991,7 @@ describe("Statemanjs security", () => {
         });
 
         const expectErr = () => {
-            (planetState.get() as any)[Symbol.unscopables] = {
+            (planetState.live() as any)[Symbol.unscopables] = {
                 anyInfo: true,
             };
         };
@@ -1162,7 +1034,8 @@ describe("Statemanjs security", () => {
         });
 
         const expectErr = () =>
-            planetState.get().moons?.push({ name: "Deimos" });
+            // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+            planetState.live().moons?.push({ name: "Deimos" });
 
         expect(expectErr).toThrow();
     });
@@ -1186,7 +1059,8 @@ describe("Statemanjs security", () => {
             moons: [{ name: "Phobos" }, { name: "Deimos" }],
         });
 
-        const expectErr = () => planetState.get().moons?.shift();
+        // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+        const expectErr = () => planetState.live().moons?.shift();
 
         expect(expectErr).toThrow();
     });
@@ -1211,7 +1085,8 @@ describe("Statemanjs security", () => {
         });
 
         const expectErr = () =>
-            planetState.get().moons?.unshift({ name: "Deimos" });
+            // @ts-expect-error The public type rejects this call; exercise the JavaScript guard.
+            planetState.live().moons?.unshift({ name: "Deimos" });
 
         expect(expectErr).toThrow();
     });
@@ -1241,9 +1116,9 @@ describe("Statemanjs computed API", () => {
 
         const remaningTravelTimeComputedState =
             createComputedState<string>((): string => {
-                const speedKmPerSec = speedState.get() / 3600; // convert km/h to km/s
+                const speedKmPerSec = speedState.live() / 3600; // convert km/h to km/s
                 const remainingDistance =
-                    DISTANCE - speedKmPerSec * travelTimeState.get(); // calculate remaining distance
+                    DISTANCE - speedKmPerSec * travelTimeState.live(); // calculate remaining distance
                 const remainingTime = remainingDistance / speedKmPerSec; // calculate remaining time in seconds
 
                 // calculate months, weeks, days, hours, minutes, and seconds
@@ -1285,7 +1160,7 @@ describe("Statemanjs computed API", () => {
 
         const expectErr = () =>
             createComputedState<string>((): string => {
-                return problemState.get()
+                return problemState.live()
                     ? "Houston, we have a problem"
                     : "Houston, everything is fine";
             }, []);
@@ -1297,7 +1172,7 @@ describe("Statemanjs computed API", () => {
         const problemState = createState<boolean>(false);
 
         const statusComputedState = createComputedState<string>((): string => {
-            return problemState.get()
+            return problemState.live()
                 ? "Houston, we have a problem"
                 : "Houston, everything is fine";
         }, [problemState]);
@@ -1313,7 +1188,7 @@ describe("Statemanjs computed API", () => {
         const counterState = createState<number>(0);
 
         const doubleState = createComputedState<number>(
-            () => counterState.get() * 2,
+            () => counterState.live() * 2,
             [counterState],
         );
 
@@ -1349,7 +1224,7 @@ describe("Statemanjs computed API", () => {
         let computeCount = 0;
         const doubleState = createComputedState<number>(() => {
             computeCount++;
-            return counterState.get() * 2;
+            return counterState.live() * 2;
         }, [counterState]);
 
         // No computation yet
@@ -1371,7 +1246,7 @@ describe("Statemanjs computed API", () => {
         const counterState = createState<number>(5);
 
         const squaredState = createComputedState<number>(() => {
-            const val = counterState.get();
+            const val = counterState.live();
             return val * val;
         }, [counterState]);
 
@@ -1385,7 +1260,7 @@ describe("Statemanjs computed API", () => {
         const counterState = createState<number>(0);
 
         const doubleState = createComputedState<number>(
-            () => counterState.get() * 2,
+            () => counterState.live() * 2,
             [counterState],
         );
 
@@ -1412,79 +1287,3 @@ describe("Statemanjs computed API", () => {
         expect(count2).toBe(2);
     });
 });
-
-describe("Utils", () => {
-    test("It should format error", () => {
-        const description = "test";
-        const errorMsg = "test message";
-
-        expect(formatError(description, new Error(errorMsg))).toEqual(
-            `${description}: ${errorMsg}`,
-        );
-    });
-});
-
-describe("TransactionService", () => {
-    it("should add a transaction", () => {
-        const transactionService = new TransactionService<number>(9);
-        transactionService.addTransaction(8);
-        expect(transactionService.totalTransactions).toBe(2);
-    });
-
-    it("should get the last transaction", () => {
-        const transactionService = new TransactionService<number>(9);
-        transactionService.addTransaction(8);
-        const lastTransaction = transactionService.getLastTransaction();
-        expect(lastTransaction).not.toBeNull();
-        expect(lastTransaction!.snapshot).toBe(8);
-    });
-
-    it("should get all transactions", () => {
-        const transactionService = new TransactionService<number>(1);
-        transactionService.addTransaction(2);
-        transactionService.addTransaction(3);
-        const allTransactions = transactionService.getAllTransactions();
-        expect(allTransactions).toHaveLength(2);
-    });
-
-    it("should get a transaction by number", () => {
-        const transactionService = new TransactionService<number>(3);
-        transactionService.addTransaction(42);
-        const transaction = transactionService.getTransactionByNumber(1);
-        expect(transaction?.snapshot).toBe(42);
-    });
-
-    it("should get the last diff", () => {
-        const transactionService = new TransactionService<number>(3);
-        transactionService.addTransaction(42);
-        transactionService.addTransaction(21);
-        const lastDiff = transactionService.getLastDiff();
-        expect(lastDiff?.old).toBe(42);
-        expect(lastDiff?.new).toBe(21);
-    });
-
-    it("should get the diff between two transactions", () => {
-        const transactionService = new TransactionService<number>(3);
-        transactionService.addTransaction(42);
-        transactionService.addTransaction(21);
-        const diff = transactionService.getDiffBetween(1, 2);
-        expect(diff?.old).toBe(42);
-        expect(diff?.new).toBe(21);
-    });
-
-    it("should get the null last diff", () => {
-        const transactionService = new TransactionService<number>(3);
-        transactionService.addTransaction(42);
-        const diff = transactionService.getLastDiff();
-        expect(diff).toBeNull();
-    });
-
-    it("should get the null diff between two transactions", () => {
-        const transactionService = new TransactionService<number>(3);
-        transactionService.addTransaction(42);
-        const diff = transactionService.getDiffBetween(1, 2);
-        expect(diff).toBeNull();
-    });
-});
-
-export {};

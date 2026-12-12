@@ -1,7 +1,7 @@
 {
     "name": "@persevie/statemanjs",
-    "version": "1.8.0",
-    "description": "Proper state manager for JavaScript",
+    "version": "2.0.0",
+    "description": "Framework-agnostic state manager that protects your data: outside code cannot change it, updates are all-or-nothing, and it stays fast on large collections",
     "main": "statemanjs.js",
     "module": "statemanjs.mjs",
     "typings": "statemanjs.d.ts",
@@ -12,11 +12,17 @@
         "access": "public"
     },
     "files": [
+        "llms.txt",
         "statemanjs.js",
         "statemanjs.mjs",
         "statemanjs.d.ts",
         "statemanjs.js.map",
-        "statemanjs.mjs.map"
+        "statemanjs.mjs.map",
+        "table.js",
+        "table.mjs",
+        "table.d.ts",
+        "table.js.map",
+        "table.mjs.map"
     ],
     "keywords": [
         "javascript",
@@ -25,5 +31,17 @@
         "state",
         "store"
     ],
-    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)"
+    "author": "Dmitry Shatokhin <dmtrshatokhin@gmail.com> (https://github.com/dmtrshat)",
+    "exports": {
+        ".": {
+            "types": "./statemanjs.d.ts",
+            "import": "./statemanjs.mjs",
+            "require": "./statemanjs.js"
+        },
+        "./table": {
+            "types": "./table.d.ts",
+            "import": "./table.mjs",
+            "require": "./table.js"
+        }
+    }
 }

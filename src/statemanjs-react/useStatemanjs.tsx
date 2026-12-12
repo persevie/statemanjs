@@ -1,32 +1,42 @@
-import { useState, useEffect } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type {
-    StatemanjsAPI,
+    StateSource,
     SubscriptionOptions,
-    StatemanjsComputedAPI,
-} from "../statemanjs/index";
+} from "../statemanjs/shared/entities";
 
-/**
- * Make the react component observe the statemanjs.
- * In the options, you can specify information about the observer,
- * as well as specify the condition under which the observer will be notified.
- *
- * @param statemanjs Statemanjs to observe.
- * @param subscriptionOptions Additional information and notification condition.
- * @returns Reactive state.
- */
-function useStatemanjs<T>(
-    statemanjs: StatemanjsAPI<T> | StatemanjsComputedAPI<T>,
-    subscriptionOptions: SubscriptionOptions<T> = {},
-): T {
-    const [_, forceRender] = useState({});
+const defaultOptions = {};
 
-    useEffect(() => {
-        return statemanjs.subscribe(() => {
-            forceRender({});
-        }, subscriptionOptions);
-    }, [statemanjs, subscriptionOptions]);
-
-    return statemanjs.get();
+function observe<T>(store: StateSource<T>) {
+    let version = 0;
+    let mounted = false;
+    return {
+        snapshot: () => store.getRevision?.() ?? version,
+        subscribe(notify: () => void, options: SubscriptionOptions<T>) {
+            const stop = store.subscribe(() => {
+                version++;
+                notify();
+            }, options);
+            if (!mounted) {
+                mounted = true;
+                version++;
+            }
+            return stop;
+        },
+    };
 }
 
-export { useStatemanjs };
+/** Subscribe through React's commit-time snapshot check, including in-place edits. */
+export function useStatemanjs<T>(
+    store: StateSource<T>,
+    options: SubscriptionOptions<T> = defaultOptions,
+): T {
+    // Older stores have no revision. Take a fresh observation after mounting and
+    // advance it on notifications so same-reference objects can still render.
+    const observation = useMemo(() => observe(store), [store]);
+    const subscribe = useCallback(
+        (notify: () => void) => observation.subscribe(notify, options),
+        [observation, options],
+    );
+    useSyncExternalStore(subscribe, observation.snapshot, observation.snapshot);
+    return store.get();
+}
